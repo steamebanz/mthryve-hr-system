@@ -20,7 +20,7 @@ function makeElement(id) {
   };
 }
 
-function setup(role, profileRows) {
+function setup(role, profileRows, personnelRows) {
   const user = { id: 'manager-1', role, status: 'active' };
   const host = makeElement('tab-hr-content');
   let overlay = null;
@@ -55,6 +55,7 @@ function setup(role, profileRows) {
   }];
   const selectCalls = [];
   let profileSelectOptions = null;
+  let personnelSelectOptions = null;
   const rpcCalls = [];
   const profileComponents = [];
   const document = {
@@ -96,6 +97,10 @@ function setup(role, profileRows) {
           profileSelectOptions = options;
           return { data: profile, error: null };
         }
+        if (table === 'personnel') {
+          personnelSelectOptions = options;
+          return { data: personnelRows || [], error: null };
+        }
         if (table === 'departments') return { data: [{ id: 'dept-1', name: 'HR and Admin' }], error: null };
         throw new Error('Unexpected table: ' + table);
       },
@@ -132,7 +137,7 @@ function setup(role, profileRows) {
     alert() {},
     confirm() { return true; }
   });
-  return { window, host, user, form, elements, selectCalls, profileSelectOptions: () => profileSelectOptions, rpcCalls, profileComponents, getOverlay: () => overlay };
+  return { window, host, user, form, elements, selectCalls, profileSelectOptions: () => profileSelectOptions, personnelSelectOptions: () => personnelSelectOptions, rpcCalls, profileComponents, getOverlay: () => overlay };
 }
 
 function buttonTarget(dataset) {
@@ -206,6 +211,34 @@ test('missing full name stays explicit and is never inferred from the email addr
   assert.match(getOverlay().innerHTML, /Edit Account: Unnamed account/);
   assert.doesNotMatch(getOverlay().innerHTML, /Edit Account: registered\.person@example\.test/);
   assert.match(getOverlay().innerHTML, /name="assigned_full_name"[^>]*value=""/);
+});
+
+test('Account Management uses the linked personnel details name when profiles.full_name is blank', async () => {
+  const profile = [{
+    id: 'person-3',
+    email: 'linked.person@example.test',
+    full_name: '',
+    role: 'intern',
+    status: 'active',
+    department_id: 'dept-1',
+    position: 'Intern',
+    departments: { name: 'HR and Admin' }
+  }];
+  const personnel = [
+    { id: 'personnel-other', profile_id: 'unrelated-profile', details: { full_name: 'Wrong Person' } },
+    { id: 'personnel-linked', profile_id: 'person-3', details: { full_name: 'Linked Personnel Name' } }
+  ];
+  const { window, host, selectCalls, personnelSelectOptions, getOverlay } = setup('management', profile, personnel);
+  await window.MTHR.render();
+  assert.ok(selectCalls.includes('personnel'));
+  assert.deepEqual(JSON.parse(JSON.stringify(personnelSelectOptions().filters)), [
+    { column: 'profile_id', operator: 'in', value: ['person-3'] }
+  ]);
+  assert.match(host.innerHTML, /<td class="py-2 font-semibold">Linked Personnel Name<\/td>/);
+  await host.onclick({ target: buttonTarget({ editAccountId: 'person-3' }) });
+  assert.match(getOverlay().innerHTML, /Edit Account: Linked Personnel Name/);
+  assert.match(getOverlay().innerHTML, /name="assigned_full_name"[^>]*value="Linked Personnel Name"/);
+  assert.doesNotMatch(host.innerHTML, /Wrong Person/);
 });
 
 test('production Account Management renders in its supplied host only for Management', async () => {
