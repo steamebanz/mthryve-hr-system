@@ -1,0 +1,30 @@
+.mri-card{background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);border-radius:1rem;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.mri-toolbar,.mri-controls{display:flex;align-items:flex-end;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.mri-report-filters{justify-content:flex-start}
+.mri-table td.mri-hours,.mri-table th.mri-hours{text-align:right}
+.mri-unavailable{color:var(--mute,#64748b);font-style:italic}
+.mri-tabs{display:flex;gap:.4rem;flex-wrap:wrap}
+.mri-tab,.mri-btn{border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);color:var(--ink,#0f172a);border-radius:.55rem;padding:.48rem .75rem;font-size:.72rem;font-weight:800}
+.mri-tab.active,.mri-btn.primary{background:var(--acc,#10b981)!important;color:var(--onacc,#fff)!important;border-color:var(--acc,#10b981)}
+.mri-btn.danger{color:#be123c;border-color:#fecdd3}
+.mri-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}
+.mri-stat{border:1px solid var(--line,#e2e8f0);border-radius:.75rem;padding:.75rem;background:var(--card,#fff)}
+.mri-stat strong{display:block;font-size:1.25rem;color:var(--ink,#0f172a)}
+.mri-stat span{font-size:.62rem;text-transform:uppercase;color:var(--mute,#64748b);font-weight:800}
+.mri-field{display:grid;gap:.35rem;font-size:.72rem;font-weight:700}
+.mri-input,.mri-select{min-height:2.25rem;border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);color:var(--ink,#0f172a);border-radius:.55rem;padding:.45rem .65rem;font-size:.72rem}
+.mri-table{width:100%;min-width:760px;border-collapse:collapse;font-size:.72rem}
+.mri-table th{padding:.65rem;color:var(--mute,#64748b);text-transform:uppercase;font-size:.62rem;text-align:left;border-bottom:1px solid var(--line,#e2e8f0)}
+.mri-table td{padding:.65rem;border-bottom:1px solid var(--line,#e2e8f0);color:var(--ink,#0f172a)}
+.mri-badge{display:inline-flex;border-radius:999px;padding:.18rem .48rem;font-size:.62rem;font-weight:800;border:1px solid var(--line,#e2e8f0);background:var(--page,#f8fafc)}
+.mri-badge.danger{color:#be123c;background:#fff1f2;border-color:#fecdd3}
+.mri-badge.warn{color:#a16207;background:#fffbeb;border-color:#fde68a}
+.mri-badge.ok{color:#047857;background:#ecfdf5;border-color:#a7f3d0}
+.mri-empty{border:1px dashed var(--line,#e2e8f0);border-radius:.75rem;padding:2rem;text-align:center;color:var(--mute,#64748b);font-size:.72rem}
+.mri-modal{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(2,6,23,.55)}
+.mri-modal.hidden{display:none}
+.mri-dialog{width:min(760px,100%);max-height:calc(100vh - 2rem);overflow:auto;background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);border-radius:1rem}
+.mri-modal-head{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:.75rem;padding:.85rem 1rem;border-bottom:1px solid var(--line,#e2e8f0);background:var(--card,#fff)}
+.mri-modal-body{padding:1rem}
+@media(max-width:900px){.mri-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.mri-grid{grid-template-columns:1fr}.mri-toolbar{align-items:flex-start}}

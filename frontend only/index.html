@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MThryve Central Hub — Frontend Demo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">M</div>
+      <div>
+        <strong>MThryve</strong>
+        <span>Central Hub</span>
+      </div>
+    </div>
+    <nav id="role-nav" aria-label="Workspace navigation"></nav>
+  </aside>
+
+  <main class="app-shell">
+    <header class="topbar">
+      <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
+      <div>
+        <span class="eyebrow">Demonstration workspace</span>
+        <strong id="active-role-label">Management</strong>
+      </div>
+      <label class="role-switcher">
+        <span>Switch account</span>
+        <select id="role-switcher" aria-label="Switch account">
+          <option value="management">Management</option>
+          <option value="hr_admin">HR Admin</option>
+          <option value="hr_intern">HR Intern</option>
+          <option value="oic">OIC</option>
+          <option value="contractor">Independent Contractor</option>
+          <option value="intern">General Intern</option>
+        </select>
+      </label>
+    </header>
+    <div class="demo-banner">
+      Frontend demonstration only — changes are stored locally in this browser and are not saved to a real account or database.
+    </div>
+    <section id="page-root" class="page-root" tabindex="-1"></section>
+  </main>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+  <script src="./mock-data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

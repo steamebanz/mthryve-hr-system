@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+<link rel="icon" href="favicon.png">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThryveOne · HR Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="mt-management-improvements.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        thryve: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#28C76F',
+                            600: '#10B981',
+                            700: '#00C853',
+                            800: '#0B3C18',
+                            900: '#022C0E',
+                            dark: '#051E0A'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .glass-dark {
+            background: rgba(2, 44, 14, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(40, 199, 111, 0.2);
+        }
+        .pin-input::-webkit-outer-spin-button,
+        .pin-input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .pin-input {
+            -moz-appearance: textfield;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+
+<style id="thryve-theme-force">
+html,body{background-color:var(--page,#f4f7f5)!important;color:var(--ink,#0c1a12)!important}
+.bg-white,.glass-panel{background-color:var(--card,#fff)!important}
+main.bg-slate-50,main{background-color:var(--page)!important}
+header.bg-white{background-color:var(--card)!important;border-color:var(--line)!important}
+.text-slate-900,.text-slate-800{color:var(--ink)!important}
+.text-slate-600,.text-slate-500{color:var(--mute)!important}
+.border-slate-200{border-color:var(--line)!important}
+.bg-thryve-500,.bg-thryve-600{background-color:var(--acc)!important}
+.text-thryve-500,.text-thryve-600,.text-thryve-700{color:var(--acc2)!important}
+aside{background-color:var(--side)!important}
+</style>
+
+
+<style id="mt-landing-lock">
+/* Landing / auth ALWAYS M-Thryve logo colors — themes never apply here */
+#authContainer {
+  background-color: #0a2814 !important;
+  background-image: radial-gradient(ellipse at 30% 20%, rgba(26,95,42,0.45), transparent 55%),
+                    radial-gradient(ellipse at 70% 80%, rgba(201,162,39,0.12), transparent 50%) !important;
+  color: #f8fafc !important;
+}
+#authContainer * { /* keep readable */ }
+#authContainer .glass-dark,
+#authContainer .bg-slate-900\/80,
+#authContainer [class*="backdrop"] {
+  background: rgba(10, 40, 20, 0.92) !important;
+  border-color: rgba(201, 162, 39, 0.25) !important;
+}
+#authContainer button.bg-gradient-to-r,
+#authContainer button.from-thryve-600,
+#authContainer .from-thryve-600 {
+  background: linear-gradient(90deg, #1a5f2a, #c9a227) !important;
+  color: #0a2814 !important;
+}
+#authContainer .bg-thryve-800,
+#authContainer .bg-thryve-900 {
+  background-color: #0f2918 !important;
+}
+#authContainer .text-thryve-500,
+#authContainer .text-thryve-400 {
+  color: #c9a227 !important;
+}
+#authContainer input,
+#authContainer select {
+  background: rgba(15, 41, 24, 0.9) !important;
+  border-color: rgba(201, 162, 39, 0.35) !important;
+  color: #f1f5f9 !important;
+}
+/* Themes must NEVER touch landing */
+body.mt-on-landing,
+body:has(#authContainer:not(.hidden):not(.opacity-0)) {
+  /* when auth visible */
+}
+</style>
+
+<style id="mt-landing-premium">
+#authContainer {
+  background-image: linear-gradient(145deg, rgba(2,44,14,0.96) 0%, rgba(10,40,18,0.92) 50%, rgba(5,20,10,0.97) 100%),
+    url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072&auto=format&fit=crop') !important;
+  background-size: 120% 120% !important;
+  animation: thryveBgShift 32s ease-in-out infinite alternate;
+}
+@keyframes thryveBgShift { 0%{background-position:0% 40%} 100%{background-position:100% 60%} }
+#authContainer .glass-dark {
+  border: 1px solid rgba(201,162,39,0.4) !important;
+  box-shadow: 0 25px 60px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08) !important;
+}
+#authContainer .text-thryve-500 { color: #c9a227 !important; }
+#authContainer button.bg-gradient-to-r {
+  background: linear-gradient(135deg, #1a5f2a, #c9a227) !important;
+  color: #fff !important;
+}
+</style>
+
+</head>
+<body class="h-full text-slate-800 antialiased font-sans selection:bg-thryve-500 selection:text-white">
+
+    <!-- ==================== AUTH / LANDING PAGE MODAL ==================== -->
+    <div id="authContainer" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-cover bg-center bg-no-repeat transition-opacity duration-300" 
+         style="background-image: linear-gradient(145deg, rgba(2,44,14,0.95) 0%, rgba(26,95,42,0.88) 45%, rgba(10,40,18,0.92) 100%), url('https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=2070&auto=format&fit=crop'); background-size: cover;">
+        
+        <div class="max-w-md w-full glass-dark rounded-3xl p-8 shadow-2xl text-white relative overflow-hidden border border-thryve-500/30">
+            <!-- Decorative Accent Lines inspired by uploaded image -->
+            <div class="absolute -top-12 -right-12 w-40 h-40 bg-thryve-500/20 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-12 -left-12 w-40 h-40 bg-thryve-700/20 rounded-full blur-2xl pointer-events-none"></div>
+
+            <!-- Brand Header -->
+            <div class="flex items-center justify-between mb-8 pb-4 border-b border-white/10">
+                <div class="flex items-center space-x-3">
+                    <img src="logo-thryve.png" alt="ThryveOne" class="w-10 h-10 rounded-xl bg-white object-contain p-0.5">
+                    <div>
+                        <h1 class="font-black text-xl tracking-tight text-white flex items-center gap-1">
+                            Thryve<span class="text-thryve-500 font-light">One</span>
+                        </h1>
+                        <p class="text-[10px] text-thryve-500 font-medium tracking-wider uppercase">One Platform. One Workforce. One Thryve.</p>
+                    </div>
+                </div>
+                <span class="text-xs px-2.5 py-1 bg-thryve-500/20 text-thryve-500 border border-thryve-500/30 rounded-full font-semibold">v3.4 Demo</span>
+            </div>
+
+            <!-- Email / password login; authentication is provided by MTAuth. -->
+            <form id="loginForm" class="space-y-4" novalidate autocomplete="on">
+                <div class="text-center">
+                    <div class="w-16 h-16 rounded-full bg-thryve-800/80 border border-thryve-500/40 mx-auto mb-3 flex items-center justify-center text-2xl text-thryve-500 shadow-inner">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <h2 class="text-lg font-bold text-white">Sign in</h2>
+                    <p class="text-xs text-slate-300 mt-1">Use the account issued to you.</p>
+                </div>
+
+                <div id="loginError" class="hidden rounded-xl border border-rose-400/50 bg-rose-950/60 px-3 py-2 text-xs text-rose-100" role="alert"></div>
+
+                <div>
+                    <label for="loginUsername" id="loginIdentityLabel" class="block text-xs font-semibold text-slate-300 mb-1">Email address</label>
+                    <input type="email" id="loginUsername" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" class="w-full px-3.5 py-2.5 bg-slate-900/80 border border-slate-700 rounded-xl text-white text-sm focus:border-thryve-500 focus:outline-none">
+                    <p id="loginUsernameError" class="hidden mt-1 text-[11px] text-rose-300"></p>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="loginPassword" class="block text-xs font-semibold text-slate-300">Password</label>
+                        <button type="button" id="loginForgotPassword" class="text-[11px] text-slate-400 underline hover:text-white">Forgot password?</button>
+                    </div>
+                    <div class="relative">
+                        <input type="password" id="loginPassword" name="password" autocomplete="current-password" class="w-full pl-3.5 pr-11 py-2.5 bg-slate-900/80 border border-slate-700 rounded-xl text-white text-sm focus:border-thryve-500 focus:outline-none">
+                        <button type="button" id="loginTogglePassword" aria-label="Show password" aria-pressed="false" class="absolute inset-y-0 right-0 px-3 text-slate-400 hover:text-white">
+                            <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <p id="loginPasswordError" class="hidden mt-1 text-[11px] text-rose-300"></p>
+                </div>
+
+                <button type="submit" id="loginSubmit" class="w-full py-3.5 bg-gradient-to-r from-thryve-600 to-thryve-500 hover:from-thryve-500 hover:to-thryve-700 text-slate-950 font-bold rounded-xl shadow-lg transition transform active:scale-95 flex items-center justify-center space-x-2 disabled:opacity-70 disabled:cursor-wait">
+                    <span id="loginSubmitLabel">Log in</span>
+                    <i id="loginSubmitIcon" class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </button>
+                <p id="loginModeNotice" class="hidden text-[11px] text-center text-amber-200" role="status"></p>
+
+                <p class="text-[11px] text-center text-slate-400">Accounts are issued by Management. Roles cannot be chosen at sign-in.</p>
+            </form>
+
+            <p class="text-[11px] text-center text-slate-400 mt-6">
+                ThryveOne • Secure sign-in
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APPLICATION CONTAINER ==================== -->
+    <div id="appContainer" class="flex h-screen overflow-hidden bg-slate-100" style="display:none">
+
+        <!-- SIDEBAR (Sprout inspired dark green styling) -->
+        <aside id="appSidebar" class="w-64 bg-thryve-900 text-slate-300 flex flex-col flex-shrink-0 border-r border-thryve-800 shadow-xl z-20">
+            <!-- Brand Logo -->
+            <div class="p-5 flex items-center justify-between border-b border-thryve-800/80 bg-thryve-dark">
+                <div class="flex items-center space-x-3">
+                    <img src="logo-thryve.png" alt="ThryveOne" class="w-9 h-9 rounded-xl bg-white object-contain p-0.5">
+                    <div>
+                        <span class="font-extrabold text-base text-white tracking-tight">Thryve<span class="text-thryve-500 font-normal">One</span></span>
+                        <span class="block text-[10px] text-thryve-500 uppercase tracking-widest font-semibold">One Platform. One Workforce. One Thryve.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Workspace Selector -->
+            <div class="px-4 py-3 bg-thryve-800/40 border-b border-thryve-800/50 flex items-center justify-between">
+                <div class="truncate">
+                    <p class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Active Business</p>
+                    <p class="text-xs font-bold text-white truncate" id="workspaceName">M-Thryve Digital Marketing Services</p>
+                </div>
+                <span id="workspaceRole" class="px-2 py-0.5 text-[10px] bg-thryve-500/20 text-thryve-500 border border-thryve-500/30 rounded font-semibold">Management</span>
+            </div>
+
+            <!-- Sidebar Navigation Menu -->
+            <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
+                <div class="px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Main Navigation</div>
+                
+                <button onclick="switchTab('home')" id="nav-home" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors bg-thryve-500 text-slate-950 font-bold shadow-md">
+                    <i class="fa-solid fa-house w-5 text-center mr-3 text-base"></i>
+                    <span>Home Page</span>
+                </button>
+
+                <button onclick="switchTab('requests')" id="nav-requests" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300">
+                    <i class="fa-solid fa-file-signature w-5 text-center mr-3 text-base text-thryve-500"></i>
+                    <span>Requests Hub</span>
+                    <span class="ml-auto bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] px-2 py-0.5 rounded-full font-bold">5</span>
+                </button>
+
+                <div class="pt-4 px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Department Analytics</div>
+
+                <button onclick="switchTab('hr')" id="nav-hr" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300">
+                    <i class="fa-solid fa-users-gear w-5 text-center mr-3 text-base text-thryve-500"></i>
+                    <span>HR & Talent</span>
+                </button>
+
+                <div class="pt-4 px-3 pb-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Workforce & Planning</div>
+
+                <button onclick="switchTab('interns')" id="nav-interns" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300">
+                    <i class="fa-solid fa-graduation-cap w-5 text-center mr-3 text-base text-amber-400"></i>
+                    <span>Intern Management</span>
+                </button>
+
+                <button onclick="switchTab('schedule')" id="nav-schedule" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300">
+                    <i class="fa-solid fa-calendar-days w-5 text-center mr-3 text-base text-indigo-400"></i>
+                    <span>Shifting Schedule</span>
+                </button>
+
+                <button onclick="switchTab('documents')" id="nav-documents" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300" data-modes="admin">
+                    <i class="fa-solid fa-file-signature w-5 text-center mr-3 text-base text-purple-400"></i>
+                    <span>Documents & Maker</span>
+                </button>
+
+                <button onclick="switchTab('assets')" id="nav-assets" class="nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300" data-modes="admin">
+                    <i class="fa-solid fa-box w-5 text-center mr-3 text-base text-cyan-400"></i>
+                    <span>Assets & Requisitions</span>
+                </button>
+            </nav>
+
+            <!-- Bottom User Profile Footer -->
+            <div class="p-3 border-t border-thryve-800 bg-thryve-dark">
+                <div class="flex items-center justify-between p-2 rounded-xl bg-thryve-800/50">
+                    <div class="flex items-center space-x-3 truncate">
+                        <div class="w-9 h-9 rounded-full bg-thryve-500 text-slate-950 flex items-center justify-center font-bold text-sm shadow">
+                            <span id="userAvatar">JD</span>
+                        </div>
+                        <div class="truncate">
+                            <p class="text-xs font-bold text-white truncate" id="userNameDisplay">Juan De Cruz</p>
+                            <p class="text-[10px] text-thryve-500 truncate" id="userRoleDisplay">HR Ops Manager</p>
+                        </div>
+                    </div>
+                    <button onclick="logout()" class="p-2 text-slate-400 hover:text-rose-400 transition" title="Log Out">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+            
+            <!-- Top Command Header Bar -->
+            <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between z-10">
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center space-x-2 text-xs font-medium text-slate-500">
+                        <span class="flex h-2 w-2 relative">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-thryve-500 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-2 w-2 bg-thryve-600"></span>
+                        </span>
+                        <span class="font-bold text-slate-800">Command Center</span>
+                        <span>/</span>
+                        <span id="currentBreadcrumb" class="text-thryve-600 font-semibold">Profile</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-4">
+                    <!-- Global Search -->
+                    <div class="header-search relative hidden md:block">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" placeholder="Search employee, request, or policy..." class="pl-8 pr-4 py-1.5 text-xs bg-slate-100 border border-slate-200 rounded-lg w-64 focus:outline-none focus:border-thryve-500">
+                    </div>
+
+                    <!-- Quick Notifications -->
+                    <div class="relative" id="notifWrap">
+                        <button onclick="toggleNotifPanel()" class="relative p-2 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition">
+                            <i class="fa-regular fa-bell text-base"></i>
+                            <span id="notifBadge" style="display:none" class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center"></span>
+                        </button>
+                        <div id="notifPanel" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 max-h-96 overflow-hidden">
+                            <div class="p-3 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                                <span class="text-xs font-bold text-slate-800">Notifications</span>
+                                <button onclick="markAllNotifsRead()" class="text-[10px] text-thryve-600 font-semibold hover:underline">Mark all read</button>
+                            </div>
+                            <div id="notifList" class="overflow-y-auto max-h-72 text-xs"></div>
+                            <div class="p-2 border-t border-slate-100 text-center">
+                                <button onclick="switchTab('requests');toggleNotifPanel()" class="text-[10px] text-thryve-600 font-bold">View all requests →</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Date Badge -->
+                    <div class="header-clock text-right hidden sm:block">
+                        <div class="text-xs font-bold text-slate-800" id="liveClockDate">Tuesday, July 7</div>
+                        <div class="text-[10px] text-slate-500 font-medium" id="liveClockTime">09:42 AM PHT</div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- TAB CONTENTS SCROLLABLE VIEWPORT -->
+            <main class="flex-1 overflow-y-auto p-6 bg-slate-50">
+
+                <div id="tab-dashboard-content" class="tab-content space-y-6 hidden"></div>
+                <!-- ==================== TAB 1: HOME PAGE ==================== -->
+                <div id="tab-home-content" class="tab-content space-y-6 hidden">
+                    <!-- Welcome Hero Banner -->
+                    <div class="rounded-2xl bg-gradient-to-r from-thryve-900 via-thryve-800 to-thryve-900 p-6 text-white shadow-lg relative overflow-hidden border border-thryve-700/30">
+                        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-thryve-500/20 text-thryve-500 text-xs font-bold mb-2 border border-thryve-500/30">
+                                    <i class="fa-solid fa-sparkles"></i> Daily Workforce Overview
+                                </div>
+                                <h1 class="text-2xl font-extrabold tracking-tight">Magandang Araw, <span id="welcomeUserName">Juan</span>! 👋</h1>
+                                <p class="text-xs text-slate-300 mt-1 max-w-xl">Here is your operational snapshot for today. You have <span class="text-amber-400 font-bold">3 urgent items</span> requiring attention and approval.</p>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <button onclick="switchTab('requests')" class="px-4 py-2.5 bg-thryve-500 text-slate-950 text-xs font-bold rounded-xl shadow hover:bg-thryve-600 transition flex items-center gap-2">
+                                    <i class="fa-solid fa-plus"></i> File New Request
+                                </button>
+                                <button onclick="quickClockIn()" id="clockInBtn" class="px-4 py-2.5 bg-slate-800 text-white text-xs font-bold rounded-xl shadow border border-slate-700 hover:bg-slate-700 transition flex items-center gap-2">
+                                    <i class="fa-regular fa-clock text-thryve-500"></i> <span>Clock In: 08:58 AM</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Daily Tasks (Urgent, Pending, On-going) & Reminders -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Tasks Column -->
+                        <div class="lg:col-span-2 bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                                <div class="flex items-center space-x-2">
+                                    <div class="w-8 h-8 rounded-lg bg-emerald-100 text-thryve-700 flex items-center justify-center font-bold text-sm">
+                                        <i class="fa-solid fa-list-check"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="font-bold text-slate-800 text-sm">Daily Action Tasks</h2>
+                                        <p class="text-[11px] text-slate-500">Tasks requiring completion today</p>
+                                    </div>
+                                </div>
+                                <span class="text-xs bg-slate-100 px-2.5 py-1 rounded-full text-slate-600 font-medium" id="taskCountBadge">4 Tasks Left</span>
+                            </div>
+
+                            <!-- Task Filters -->
+                            <div class="flex gap-2 mb-4">
+                                <button onclick="filterTasks('all')" class="task-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white">All Tasks</button>
+                                <button onclick="filterTasks('urgent')" class="task-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-rose-100 text-rose-700 hover:bg-rose-200">
+                                    🔴 Urgent (2)
+                                </button>
+                                <button onclick="filterTasks('pending')" class="task-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-700 hover:bg-amber-200">
+                                    🟡 Pending (2)
+                                </button>
+                                <button onclick="filterTasks('ongoing')" class="task-filter-btn px-3 py-1 rounded-lg text-xs font-bold bg-sky-100 text-sky-700 hover:bg-sky-200">
+                                    🔵 On-going (1)
+                                </button>
+                            </div>
+
+                            <!-- Interactive Task List -->
+                            <div class="space-y-2.5" id="dailyTaskList">
+                                <!-- Tasks injected dynamically -->
+                            </div>
+                        </div>
+
+                        <!-- Reminders & Quick Announcements Widget -->
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center space-x-2 mb-4 pb-3 border-b border-slate-100">
+                                    <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center font-bold text-sm">
+                                        <i class="fa-solid fa-bell"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="font-bold text-slate-800 text-sm">Reminders & Alerts</h2>
+                                        <p class="text-[11px] text-slate-500">Important dates & deadlines</p>
+                                    </div>
+                                </div>
+
+                                <p class="text-xs text-slate-500">Open the Event Calendar to view available events.</p>
+                            </div>
+
+                            <button type="button" onclick="switchTab('schedule')" class="mt-4 w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition">
+                                View Event Calendar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Attendance Real-Time Summary Grid -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-5 gap-2">
+                            <div>
+                                <h2 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                                    <i class="fa-solid fa-users text-thryve-600"></i>
+                                    Real-time Attendance Summary
+                                </h2>
+                                <p class="text-xs text-slate-500">Live workforce presence across all departments</p>
+                            </div>
+                            <div class="flex items-center space-x-2 text-xs font-semibold">
+                                <span class="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-lg">Total Staff: 48</span>
+                                <span class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">Present Rate: 85.4%</span>
+                            </div>
+                        </div>
+
+                        <!-- 4 Status Quadrants -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <!-- Present Box -->
+                            <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Present
+                                    </span>
+                                    <span class="text-xl font-extrabold text-emerald-700">41</span>
+                                </div>
+                                <div class="space-y-1.5 mt-3 max-h-36 overflow-y-auto pr-1">
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-emerald-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Maria Santos</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">08:45 AM</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-emerald-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">John Dela Rosa</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">08:50 AM</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-emerald-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Sarah Reyes</span>
+                                        <span class="text-[10px] text-slate-400 font-mono">08:55 AM</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Absent Box -->
+                            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-rose-800 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-rose-500"></span> Absent
+                                    </span>
+                                    <span class="text-xl font-extrabold text-rose-700">2</span>
+                                </div>
+                                <div class="space-y-1.5 mt-3 max-h-36 overflow-y-auto pr-1">
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-rose-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Alex Tan</span>
+                                        <span class="text-[10px] bg-rose-100 text-rose-700 font-semibold px-1.5 py-0.5 rounded">Unexcused</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-rose-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Dave Gomez</span>
+                                        <span class="text-[10px] bg-amber-100 text-amber-700 font-semibold px-1.5 py-0.5 rounded">Pending Reason</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Rest Day Box -->
+                            <div class="p-4 rounded-xl bg-slate-100 border border-slate-300">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-slate-500"></span> Naka Off / Rest Day
+                                    </span>
+                                    <span class="text-xl font-extrabold text-slate-700">3</span>
+                                </div>
+                                <div class="space-y-1.5 mt-3 max-h-36 overflow-y-auto pr-1">
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Christian Cruz</span>
+                                        <span class="text-[10px] text-slate-500">Night Shift Rest</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Jenny Garcia</span>
+                                        <span class="text-[10px] text-slate-500">Scheduled Off</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- On Leave Box -->
+                            <div class="p-4 rounded-xl bg-purple-50 border border-purple-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-purple-500"></span> Naka Leave
+                                    </span>
+                                    <span class="text-xl font-extrabold text-purple-700">2</span>
+                                </div>
+                                <div class="space-y-1.5 mt-3 max-h-36 overflow-y-auto pr-1">
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-purple-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Bea Alonzo</span>
+                                        <span class="text-[10px] bg-purple-100 text-purple-700 font-semibold px-1.5 py-0.5 rounded">PTO</span>
+                                    </div>
+                                    <div class="flex items-center justify-between text-xs bg-white p-1.5 rounded-lg border border-purple-100 shadow-2xs">
+                                        <span class="font-medium text-slate-700">Kevin Sy</span>
+                                        <span class="text-[10px] bg-purple-100 text-purple-700 font-semibold px-1.5 py-0.5 rounded">Sick Leave</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 2: REQUEST TAB ==================== -->
+                <div id="tab-requests-content" class="tab-content space-y-6 hidden">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">Requests Hub & Approvals</h1>
+                            <p class="text-xs text-slate-500">File and track Payslip, Paid Time Off (PTO), Half Day, and Overtime (OT).</p>
+                        </div>
+                        <button onclick="openRequestModal()" class="px-4 py-2.5 bg-thryve-600 hover:bg-thryve-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Submit New Request
+                        </button>
+                    </div>
+
+                    <!-- Category Fast Selector Cards -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                        <div onclick="openRequestModal('Payslip')" class="p-4 bg-white rounded-xl border border-slate-200 hover:border-thryve-500 shadow-xs cursor-pointer transition text-center group">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-thryve-700 mx-auto flex items-center justify-center font-bold mb-2 group-hover:bg-thryve-500 group-hover:text-white transition">
+                                <i class="fa-solid fa-receipt"></i>
+                            </div>
+                            <span class="text-xs font-bold text-slate-800 block">Payslip</span>
+                            <span class="text-[10px] text-slate-500">Request Copy</span>
+                        </div>
+
+                        <div onclick="openRequestModal('PTO')" class="p-4 bg-white rounded-xl border border-slate-200 hover:border-thryve-500 shadow-xs cursor-pointer transition text-center group">
+                            <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 mx-auto flex items-center justify-center font-bold mb-2 group-hover:bg-purple-600 group-hover:text-white transition">
+                                <i class="fa-solid fa-plane-departure"></i>
+                            </div>
+                            <span class="text-xs font-bold text-slate-800 block">PTO Leave</span>
+                            <span class="text-[10px] text-slate-500">Paid Time Off</span>
+                        </div>
+
+                        <div onclick="openRequestModal('Half Day')" class="p-4 bg-white rounded-xl border border-slate-200 hover:border-thryve-500 shadow-xs cursor-pointer transition text-center group">
+                            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 mx-auto flex items-center justify-center font-bold mb-2 group-hover:bg-sky-500 group-hover:text-white transition">
+                                <i class="fa-solid fa-business-time"></i>
+                            </div>
+                            <span class="text-xs font-bold text-slate-800 block">Half Day</span>
+                            <span class="text-[10px] text-slate-500">AM/PM Shift</span>
+                        </div>
+
+                        <div onclick="openRequestModal('OT')" class="p-4 bg-white rounded-xl border border-slate-200 hover:border-thryve-500 shadow-xs cursor-pointer transition text-center group">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 mx-auto flex items-center justify-center font-bold mb-2 group-hover:bg-indigo-600 group-hover:text-white transition">
+                                <i class="fa-regular fa-clock"></i>
+                            </div>
+                            <span class="text-xs font-bold text-slate-800 block">Overtime (OT)</span>
+                            <span class="text-[10px] text-slate-500">Render Extra Hours</span>
+                        </div>
+                    </div>
+
+                    <!-- Request Log Table -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                            <h3 class="font-bold text-sm text-slate-800">Recent Request Tickets</h3>
+                            <span class="text-xs text-slate-500">Showing last 5 requests</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 text-[11px] font-bold text-slate-500 uppercase border-b border-slate-200">
+                                        <th class="p-3.5 pl-5">Ticket ID</th>
+                                        <th class="p-3.5">Employee</th>
+                                        <th class="p-3.5">Category</th>
+                                        <th class="p-3.5">Details / Date</th>
+                                        <th class="p-3.5">Status</th>
+                                        <th class="p-3.5 pr-5 text-right">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 text-xs text-slate-700" id="requestsTableBody">
+                                    <!-- Dynamic rows loaded via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 3: HR DEPARTMENT ==================== -->
+                <div id="tab-hr-content" class="tab-content space-y-6 hidden">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">HR Department Analytics & Recruitment</h1>
+                            <p class="text-xs text-slate-500">Open requisitions, hiring pipeline, and headcount management.</p>
+                        </div>
+                        <span class="px-3 py-1 bg-thryve-500/10 text-thryve-700 border border-thryve-500/30 rounded-lg text-xs font-bold">12 Open Requisitions</span>
+                    </div>
+
+                    <!-- Metrics Top Bar -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <p class="text-[11px] text-slate-500 font-semibold uppercase">Total Applicants</p>
+                            <p class="text-2xl font-black text-slate-800 mt-1">142</p>
+                            <span class="text-[10px] text-emerald-600 font-semibold">↑ +18% vs last month</span>
+                        </div>
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <p class="text-[11px] text-slate-500 font-semibold uppercase">Avg Time-to-Hire</p>
+                            <p class="text-2xl font-black text-slate-800 mt-1">14 Days</p>
+                            <span class="text-[10px] text-emerald-600 font-semibold">⚡ 2 days faster</span>
+                        </div>
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <p class="text-[11px] text-slate-500 font-semibold uppercase">Offer Acceptance Rate</p>
+                            <p class="text-2xl font-black text-slate-800 mt-1">91.5%</p>
+                            <span class="text-[10px] text-slate-400 font-semibold">Target: 90%</span>
+                        </div>
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs">
+                            <p class="text-[11px] text-slate-500 font-semibold uppercase">Open Positions</p>
+                            <p class="text-2xl font-black text-slate-800 mt-1">12 Slots</p>
+                            <span class="text-[10px] text-amber-600 font-semibold">4 High Priority</span>
+                        </div>
+                    </div>
+
+                    <!-- Recruitment Pipeline Stages Kanban -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                        <h3 class="font-bold text-sm text-slate-800 mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-filter text-thryve-600"></i> Recruitment Funnel Pipeline
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-slate-700">1. Sourced</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 bg-slate-200 rounded">64</span>
+                                </div>
+                                <div class="space-y-2 mt-2">
+                                    <div class="p-2 bg-white rounded-lg border border-slate-200 text-xs">
+                                        <p class="font-bold text-slate-800">Angela Vance</p>
+                                        <p class="text-[10px] text-slate-500">Live Streamer</p>
+                                    </div>
+                                    <div class="p-2 bg-white rounded-lg border border-slate-200 text-xs">
+                                        <p class="font-bold text-slate-800">Marcus Brody</p>
+                                        <p class="text-[10px] text-slate-500">Video Editor</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-blue-50/60 p-3 rounded-xl border border-blue-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-blue-800">2. Screened</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 bg-blue-200 text-blue-800 rounded">38</span>
+                                </div>
+                                <div class="space-y-2 mt-2">
+                                    <div class="p-2 bg-white rounded-lg border border-blue-100 text-xs">
+                                        <p class="font-bold text-slate-800">Liza Soberano</p>
+                                        <p class="text-[10px] text-slate-500">HR Assistant</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-amber-800">3. Interview</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 bg-amber-200 text-amber-800 rounded">22</span>
+                                </div>
+                                <div class="space-y-2 mt-2">
+                                    <div class="p-2 bg-white rounded-lg border border-amber-100 text-xs">
+                                        <p class="font-bold text-slate-800">David Lim</p>
+                                        <p class="text-[10px] text-slate-500">Ecom Manager</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-purple-50/60 p-3 rounded-xl border border-purple-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-purple-800">4. Offered</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 bg-purple-200 text-purple-800 rounded">11</span>
+                                </div>
+                                <div class="space-y-2 mt-2">
+                                    <div class="p-2 bg-white rounded-lg border border-purple-100 text-xs">
+                                        <p class="font-bold text-slate-800">Patricia Sy</p>
+                                        <p class="text-[10px] text-slate-500">Graphic Designer</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-xs font-bold text-emerald-800">5. Hired</span>
+                                    <span class="text-xs font-bold px-2 py-0.5 bg-emerald-200 text-emerald-800 rounded">7</span>
+                                </div>
+                                <div class="space-y-2 mt-2">
+                                    <div class="p-2 bg-white rounded-lg border border-emerald-100 text-xs">
+                                        <p class="font-bold text-slate-800">Jerome Torres</p>
+                                        <p class="text-[10px] text-emerald-700 font-semibold">Starts July 10</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Open Requisitions Table -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100">
+                            <h3 class="font-bold text-sm text-slate-800">Open Job Requisitions</h3>
+                        </div>
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
+                                    <th class="p-3 pl-5">Job Title</th>
+                                    <th class="p-3">Department</th>
+                                    <th class="p-3">Openings</th>
+                                    <th class="p-3">Urgency</th>
+                                    <th class="p-3">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <tr>
+                                    <td class="p-3 pl-5 font-bold text-slate-800">Senior TikTok Content Host</td>
+                                    <td class="p-3 text-slate-600">Creatives</td>
+                                    <td class="p-3 font-semibold">3 Slots</td>
+                                    <td class="p-3"><span class="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full font-bold text-[10px]">High</span></td>
+                                    <td class="p-3"><span class="text-emerald-600 font-semibold">Active Sourcing</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 pl-5 font-bold text-slate-800">Live Ops Escalations Specialist</td>
+                                    <td class="p-3 text-slate-600">Live Operations</td>
+                                    <td class="p-3 font-semibold">5 Slots</td>
+                                    <td class="p-3"><span class="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full font-bold text-[10px]">Medium</span></td>
+                                    <td class="p-3"><span class="text-emerald-600 font-semibold">Interviews On-going</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="p-3 pl-5 font-bold text-slate-800">Shopee / Lazada Store Admin</td>
+                                    <td class="p-3 text-slate-600">Ecommerce</td>
+                                    <td class="p-3 font-semibold">2 Slots</td>
+                                    <td class="p-3"><span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-full font-bold text-[10px]">Normal</span></td>
+                                    <td class="p-3"><span class="text-emerald-600 font-semibold">Active Sourcing</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 4: LIVE OPERATIONS ==================== -->
+                <div id="tab-liveops-content" class="tab-content space-y-6 hidden">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">Live Operations Performance & Violations</h1>
+                            <p class="text-xs text-slate-500">Real-time awareness on team attendance, policy infractions, and SLA execution.</p>
+                        </div>
+                        <span class="px-3 py-1 bg-emerald-500/20 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span> Live Monitoring Active
+                        </span>
+                    </div>
+
+                    <!-- Live Ops Alerts Banner -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-lg">
+                                <i class="fa-solid fa-user-check"></i>
+                            </div>
+                            <div>
+                                <p class="text-[11px] text-slate-500 font-bold uppercase">Shift Adherence Rate</p>
+                                <p class="text-xl font-black text-slate-800">96.2%</p>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-lg">
+                                <i class="fa-solid fa-clock-rotate-left"></i>
+                            </div>
+                            <div>
+                                <p class="text-[11px] text-slate-500 font-bold uppercase">Tardiness Today</p>
+                                <p class="text-xl font-black text-amber-600">3 Employees</p>
+                            </div>
+                        </div>
+
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-lg">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                            </div>
+                            <div>
+                                <p class="text-[11px] text-slate-500 font-bold uppercase">Policy Infractions (Week)</p>
+                                <p class="text-xl font-black text-rose-600">2 Logged</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Violations / Infractions Tracking Log -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                            <h3 class="font-bold text-sm text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-triangle-exclamation text-rose-500"></i> Infractions & Violations Log
+                            </h3>
+                            <button onclick="logNewViolation()" class="px-3 py-1.5 bg-rose-600 text-white text-xs font-bold rounded-lg hover:bg-rose-700 transition">
+                                + Log Violation
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
+                                        <th class="p-3 pl-5">Date & Time</th>
+                                        <th class="p-3">Employee Name</th>
+                                        <th class="p-3">Violation Category</th>
+                                        <th class="p-3">Description</th>
+                                        <th class="p-3">Severity Tag</th>
+                                        <th class="p-3 pr-5">Action Taken</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100" id="infractionsTableBody">
+                                    <tr>
+                                        <td class="p-3 pl-5 text-slate-500">Today, 09:15 AM</td>
+                                        <td class="p-3 font-bold text-slate-800">Marco Rossi</td>
+                                        <td class="p-3">Tardiness (>30 mins)</td>
+                                        <td class="p-3 text-slate-600">Late clock-in without prior notice</td>
+                                        <td class="p-3"><span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-[10px]">Minor</span></td>
+                                        <td class="p-3 text-slate-700">Verbal Reminder Issued</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="p-3 pl-5 text-slate-500">Yesterday, 02:00 PM</td>
+                                        <td class="p-3 font-bold text-slate-800">Samantha Lee</td>
+                                        <td class="p-3">Dress Code Violation</td>
+                                        <td class="p-3 text-slate-600">Non-compliant uniform on live stream</td>
+                                        <td class="p-3"><span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-[10px]">Minor</span></td>
+                                        <td class="p-3 text-slate-700">Written Warning Recorded</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 5: CREATIVES ==================== -->
+                <div id="tab-creatives-content" class="tab-content space-y-6 hidden">
+                    <div>
+                        <h1 class="text-xl font-extrabold text-slate-900">Creatives & Digital Content Dashboard</h1>
+                        <p class="text-xs text-slate-500">Target banners, video deliverables submitted today, and account post metrics.</p>
+                    </div>
+
+                    <!-- Daily Production Target Progress -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h3 class="font-bold text-slate-800 text-sm">Target Banners for Today</h3>
+                                    <p class="text-xs text-slate-500">Daily goal: 10 Promotional Assets</p>
+                                </div>
+                                <span class="text-lg font-black text-thryve-700">8 / 10 Completed</span>
+                            </div>
+                            <!-- Progress Bar -->
+                            <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                                <div class="bg-gradient-to-r from-thryve-600 to-thryve-500 h-full rounded-full" style="width: 80%"></div>
+                            </div>
+                            <p class="text-[11px] text-slate-500">2 remaining banners undergoing final review with Marketing.</p>
+                        </div>
+
+                        <div class="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <h3 class="font-bold text-slate-800 text-sm">Target Short Videos Submitted</h3>
+                                    <p class="text-xs text-slate-500">Daily goal: 6 TikTok / Reels Edits</p>
+                                </div>
+                                <span class="text-lg font-black text-purple-600">5 / 6 Completed</span>
+                            </div>
+                            <!-- Progress Bar -->
+                            <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                                <div class="bg-gradient-to-r from-purple-500 to-indigo-600 h-full rounded-full" style="width: 83%"></div>
+                            </div>
+                            <p class="text-[11px] text-slate-500">1 video rendering on post-production desk.</p>
+                        </div>
+                    </div>
+
+                    <!-- Posted Videos per Account Breakdown -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                        <h3 class="font-bold text-slate-800 text-sm mb-4">Posted Videos & Banners per Brand Account</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                                <i class="fa-brands fa-tiktok text-slate-900 text-xl mb-1"></i>
+                                <span class="text-xs font-bold text-slate-800 block">TikTok Account 1</span>
+                                <span class="text-lg font-black text-thryve-700 block mt-1">4 Videos</span>
+                                <span class="text-[10px] text-slate-500">Posted Today</span>
+                            </div>
+
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                                <i class="fa-brands fa-tiktok text-slate-900 text-xl mb-1"></i>
+                                <span class="text-xs font-bold text-slate-800 block">TikTok Account 2</span>
+                                <span class="text-lg font-black text-thryve-700 block mt-1">3 Videos</span>
+                                <span class="text-[10px] text-slate-500">Posted Today</span>
+                            </div>
+
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                                <i class="fa-solid fa-bag-shopping text-orange-500 text-xl mb-1"></i>
+                                <span class="text-xs font-bold text-slate-800 block">Shopee Feed</span>
+                                <span class="text-lg font-black text-orange-600 block mt-1">6 Posts</span>
+                                <span class="text-[10px] text-slate-500">Posted Today</span>
+                            </div>
+
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                                <i class="fa-brands fa-facebook text-blue-600 text-xl mb-1"></i>
+                                <span class="text-xs font-bold text-slate-800 block">FB Reels</span>
+                                <span class="text-lg font-black text-blue-600 block mt-1">2 Videos</span>
+                                <span class="text-[10px] text-slate-500">Posted Today</span>
+                            </div>
+
+                            <div class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-center">
+                                <i class="fa-brands fa-instagram text-emerald-600 text-xl mb-1"></i>
+                                <span class="text-xs font-bold text-slate-800 block">IG Reels</span>
+                                <span class="text-lg font-black text-emerald-600 block mt-1">2 Videos</span>
+                                <span class="text-[10px] text-slate-500">Posted Today</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 6: ECOMMERCE ==================== -->
+                <div id="tab-ecommerce-content" class="tab-content space-y-6 hidden">
+                    <div>
+                        <h1 class="text-xl font-extrabold text-slate-900">Ecommerce Store Ratings & Order Pipeline</h1>
+                        <p class="text-xs text-slate-500">Real-time stats across Shopee, Lazada, and TikTok Shop channels.</p>
+                    </div>
+
+                    <!-- Platform Ratings -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-bold text-orange-600 flex items-center gap-1">
+                                    <i class="fa-solid fa-bag-shopping"></i> Shopee Flagship
+                                </span>
+                                <p class="text-2xl font-black text-slate-800 mt-1">4.9 / 5.0</p>
+                                <p class="text-[10px] text-slate-500">12,480+ Reviews</p>
+                            </div>
+                            <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-xs">⭐ Excellent</span>
+                        </div>
+
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-bold text-blue-600 flex items-center gap-1">
+                                    <i class="fa-solid fa-store"></i> Lazada Mall
+                                </span>
+                                <p class="text-2xl font-black text-slate-800 mt-1">4.8 / 5.0</p>
+                                <p class="text-[10px] text-slate-500">8,920+ Reviews</p>
+                            </div>
+                            <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-xs">⭐ Excellent</span>
+                        </div>
+
+                        <div class="p-4 bg-white rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between">
+                            <div>
+                                <span class="text-xs font-bold text-slate-900 flex items-center gap-1">
+                                    <i class="fa-brands fa-tiktok"></i> TikTok Shop
+                                </span>
+                                <p class="text-2xl font-black text-slate-800 mt-1">4.9 / 5.0</p>
+                                <p class="text-[10px] text-slate-500">15,100+ Reviews</p>
+                            </div>
+                            <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded font-bold text-xs">⭐ Top Seller</span>
+                        </div>
+                    </div>
+
+                    <!-- Order Volume Breakdown -->
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                        <h3 class="font-bold text-slate-800 text-sm mb-4">Order Fulfillment Volume Status</h3>
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-center">
+                                <span class="text-xs font-bold text-amber-800 block">Pending</span>
+                                <span class="text-xl font-black text-amber-700 block mt-1">34</span>
+                                <span class="text-[10px] text-amber-600">Awaiting Packing</span>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-center">
+                                <span class="text-xs font-bold text-sky-800 block">Processing</span>
+                                <span class="text-xl font-black text-sky-700 block mt-1">128</span>
+                                <span class="text-[10px] text-sky-600">In Warehouse</span>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-center">
+                                <span class="text-xs font-bold text-purple-800 block">Shipped</span>
+                                <span class="text-xl font-black text-purple-700 block mt-1">312</span>
+                                <span class="text-[10px] text-purple-600">In Transit</span>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
+                                <span class="text-xs font-bold text-emerald-800 block">Delivered</span>
+                                <span class="text-xl font-black text-emerald-700 block mt-1">840</span>
+                                <span class="text-[10px] text-emerald-600">Completed Today</span>
+                            </div>
+
+                            <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-center">
+                                <span class="text-xs font-bold text-rose-800 block">Returns/Refunds</span>
+                                <span class="text-xl font-black text-rose-700 block mt-1">4</span>
+                                <span class="text-[10px] text-rose-600">Under Review</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== TAB 7: INTERN STATUS & MANAGEMENT ==================== -->
+                <div id="tab-interns-content" class="tab-content space-y-6 hidden">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">Intern Progress Tracker & Allocation</h1>
+                            <p class="text-xs text-slate-500">Monitor intern hours completion, courses (IT, MassCom, MMA, HR, Admin), and department placements.</p>
+                        </div>
+                        <button onclick="addInternModal()" class="px-4 py-2.5 bg-thryve-600 hover:bg-thryve-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center gap-2">
+                            <i class="fa-solid fa-user-plus"></i> Onboard New Intern
+                        </button>
+                    </div>
+
+                    <!-- Progress Legend Cards -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center space-x-3">
+                            <span class="w-3.5 h-3.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
+                            <div>
+                                <p class="text-xs font-bold text-emerald-900">Kakastart lang</p>
+                                <p class="text-[10px] text-emerald-700">0% - 25% Completion</p>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 flex items-center space-x-3">
+                            <span class="w-3.5 h-3.5 rounded-full bg-amber-500 flex-shrink-0"></span>
+                            <div>
+                                <p class="text-xs font-bold text-amber-900">Nakaka-kalahati na</p>
+                                <p class="text-[10px] text-amber-700">26% - 75% Completion</p>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-orange-50 border border-orange-300 flex items-center space-x-3">
+                            <span class="w-3.5 h-3.5 rounded-full bg-orange-500 flex-shrink-0"></span>
+                            <div>
+                                <p class="text-xs font-bold text-orange-900">Patapos na</p>
+                                <p class="text-[10px] text-orange-700">76% - 99% Completion</p>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-rose-50 border border-rose-300 flex items-center space-x-3">
+                            <span class="w-3.5 h-3.5 rounded-full bg-rose-600 flex-shrink-0"></span>
+                            <div>
+                                <p class="text-xs font-bold text-rose-900">Tapos na</p>
+                                <p class="text-[10px] text-rose-700">100% Completed / Graduated</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Department Intern Needs Summary -->
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <h3 class="font-bold text-xs text-slate-700 uppercase tracking-wider mb-3">Departments Needing Intern Requisitions</h3>
+                        <div class="flex flex-wrap gap-2">
+                            <span class="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-200">
+                                🎧 Live Operations: <span class="text-thryve-700 font-extrabold">3 Needed</span>
+                            </span>
+                            <span class="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-200">
+                                📢 Marketing: <span class="text-thryve-700 font-extrabold">2 Needed</span>
+                            </span>
+                            <span class="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-200">
+                                👥 HR & Talent: <span class="text-thryve-700 font-extrabold">1 Needed</span>
+                            </span>
+                            <span class="px-3 py-1.5 bg-slate-100 text-slate-800 rounded-lg text-xs font-bold border border-slate-200">
+                                💼 Office Admin: <span class="text-thryve-700 font-extrabold">2 Needed</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Intern List Table -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                            <h3 class="font-bold text-sm text-slate-800">Active Intern Rosters</h3>
+                            <div class="flex gap-2">
+                                <select id="internDeptFilter" onchange="renderInterns()" class="text-xs bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+                                    <option value="ALL">All Departments</option>
+                                    <option value="Live Operations">Live Operations</option>
+                                    <option value="Marketing">Marketing</option>
+                                    <option value="HR">HR</option>
+                                    <option value="Admin">Admin</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
+                                        <th class="p-3.5 pl-5">Intern Name</th>
+                                        <th class="p-3.5">Course / Field</th>
+                                        <th class="p-3.5">Assigned Dept</th>
+                                        <th class="p-3.5">Completed Hours</th>
+                                        <th class="p-3.5">Progress Stage</th>
+                                        <th class="p-3.5 pr-5">Status Badge</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100" id="internsTableBody">
+                                    <!-- Dynamic Rows Loaded by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== EVENT CALENDAR ==================== -->
+                <div id="tab-assignedpersonnel-content" class="tab-content space-y-6 hidden"></div>
+                <div id="tab-schedule-content" class="tab-content space-y-6 hidden">
+                    <p class="text-xs text-slate-500" role="status">Loading Event Calendar...</p>
+                </div>
+
+                <!-- ==================== TAB: DOCUMENTS & MAKER ==================== -->
+                <div id="tab-documents-content" class="tab-content space-y-6 hidden">
+<div id="mt-phase7-documents"></div>
+<details id="mt-legacy-document-tools" class="rounded-2xl border border-slate-200 bg-white p-4" hidden aria-hidden="true">
+  <summary class="cursor-pointer text-sm font-bold">Legacy document tools (simulation)</summary>
+  <p class="mt-2 text-xs text-slate-500">These tools are simulations. They do not create production records, electronic signatures, or stored files.</p>
+  <div id="mt-legacy-documents" class="mt-4">
+<div id="docMakerTopNav" class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur border border-slate-200 rounded-2xl p-3 mb-4 flex flex-wrap gap-2 text-xs font-bold">
+  <span class="text-slate-500 self-center mr-1">Document Maker</span>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-emerald-800 text-white" onclick="document.getElementById('docGenContract')?.scrollIntoView({behavior:'smooth'})">Generate Contract</button>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200" onclick="document.querySelector('[data-doc=certificates]')?.scrollIntoView({behavior:'smooth'})">Certificates</button>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200" onclick="document.querySelector('[data-doc=infractions]')?.scrollIntoView({behavior:'smooth'})">Infractions / NTE</button>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200" onclick="document.querySelector('[data-doc=handbook]')?.scrollIntoView({behavior:'smooth'})">Handbook</button>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200">Pending E-Signatures</button>
+  <button type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200">Extract / Download</button>
+</div>
+
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">Document Tab & Document Maker</h1>
+                            <p class="text-xs text-slate-500">Generate contracts, certificates, infractions, handbook. Files needing signature can be sent for e-sign.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-thryve-500 cursor-pointer transition" onclick="docMaker('contract')">
+                            <i class="fa-solid fa-file-contract text-2xl text-thryve-600 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Generate Contract</div>
+                            <div class="text-[10px] text-slate-500 mt-1">Independent Contractor Agreement (all roles)</div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-amber-400 cursor-pointer transition" onclick="docMaker('certificate')">
+                            <i class="fa-solid fa-certificate text-2xl text-amber-500 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Certificates</div>
+                            <div class="text-[10px] text-slate-500 mt-1">Internship COC, Training Completion</div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-rose-400 cursor-pointer transition" onclick="docMaker('infraction')">
+                            <i class="fa-solid fa-exclamation-triangle text-2xl text-rose-500 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Infractions / NTE</div>
+                            <div class="text-[10px] text-slate-500 mt-1">Notice to Explain, Decision, Warning</div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-blue-400 cursor-pointer transition" onclick="docMaker('handbook')">
+                            <i class="fa-solid fa-book text-2xl text-blue-500 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Handbook</div>
+                            <div class="text-[10px] text-slate-500 mt-1">2026 Handbook + Acknowledgment form</div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-purple-400 cursor-pointer transition">
+                            <i class="fa-solid fa-signature text-2xl text-purple-500 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Pending E-Signatures</div>
+                            <div class="text-[10px] text-slate-500 mt-1">Documents awaiting signature</div>
+                        </div>
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 hover:border-slate-400 cursor-pointer transition">
+                            <i class="fa-solid fa-folder-open text-2xl text-slate-500 mb-2"></i>
+                            <div class="font-bold text-sm text-slate-800">Extract / Download</div>
+                            <div class="text-[10px] text-slate-500 mt-1">Search signed contracts & forms</div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h3 class="font-bold text-sm text-slate-800 mb-3">Download Ready Templates</h3>
+                        <div class="flex flex-wrap gap-2 text-xs">
+                            <a href="03_COC_Internship_Template.docx" download class="px-3 py-2 bg-thryve-50 text-thryve-700 rounded-lg font-semibold hover:bg-thryve-100">COC Internship Template</a>
+                            <a href="01_Requisition_Form.docx" download class="px-3 py-2 bg-slate-100 text-slate-700 rounded-lg font-semibold hover:bg-slate-200">Requisition Form</a>
+                            <a href="02_Accountability_Form.docx" download class="px-3 py-2 bg-slate-100 text-slate-700 rounded-lg font-semibold hover:bg-slate-200">Accountability Form</a>
+                        </div>
+                    </div>
+                    <div id="docMakerPanel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h3 class="font-bold text-sm mb-3" id="docMakerTitle">Document Generator</h3>
+                        <div class="grid md:grid-cols-2 gap-3 text-xs mb-3">
+                            <div><label class="font-bold text-slate-600">Full Name</label><input id="dmName" class="w-full mt-1 p-2 border rounded-lg" placeholder="Contractor / Intern name"></div>
+                            <div><label class="font-bold text-slate-600">Role / Position</label>
+                                <select id="dmRole" class="w-full mt-1 p-2 border rounded-lg">
+                                    <option>Live Anchor</option><option>Ecommerce Specialist</option><option>KOL Affiliate Manager</option>
+                                    <option>Video Editor</option><option>Graphic Artist</option><option>Multimedia Artist</option>
+                                    <option>Intern</option>
+                                </select>
+                            </div>
+                            <div><label class="font-bold text-slate-600">Address</label><input id="dmAddr" class="w-full mt-1 p-2 border rounded-lg"></div>
+                            <div><label class="font-bold text-slate-600">Effective Date</label><input id="dmDate" type="date" class="w-full mt-1 p-2 border rounded-lg"></div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="generateDocPreview()" class="px-4 py-2 bg-thryve-600 text-white text-xs font-bold rounded-xl">Generate Preview</button>
+                            <button onclick="document.getElementById('docMakerPanel').classList.add('hidden')" class="px-4 py-2 bg-slate-100 text-xs font-bold rounded-xl">Close</button>
+                        </div>
+                        <div id="docPreview" class="mt-4 p-4 bg-slate-50 rounded-xl text-xs border border-slate-200 hidden"></div>
+                    </div>
+  </div>
+</details>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+                <!-- ==================== TAB: ASSETS & REQUISITIONS ==================== -->
+                <div id="tab-assets-content" class="tab-content space-y-6 hidden">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 class="text-xl font-extrabold text-slate-900">Assets, Requisitions & Accountability</h1>
+                            <p class="text-xs text-slate-500">Request equipment / supplies. Issued items require Accountability Form signature.</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="openAssetReq()" class="px-3 py-2 bg-thryve-600 text-white text-xs font-bold rounded-xl"><i class="fa-solid fa-plus mr-1"></i> New Requisition</button>
+                            <a href="02_Accountability_Form.docx" download class="px-3 py-2 bg-slate-200 text-slate-800 text-xs font-bold rounded-xl">Download Accountability Form</a>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-800 text-white"><tr>
+                                <th class="p-3">Control #</th><th>Requester</th><th>Item(s)</th><th>Status</th><th>Date</th><th>Action</th>
+                            </tr></thead>
+                            <tbody id="assetReqBody" class="divide-y divide-slate-100">
+                                <tr><td class="p-3 font-bold">REQ-2026-041</td><td>R. Ochenta</td><td>Laptop</td><td><span class="text-amber-600 font-semibold">Pending Mgmt</span></td><td>Oct 1</td><td><button class="text-thryve-600 font-bold" onclick="alert('Approve / Reject flow')">Review</button></td></tr>
+                                <tr><td class="p-3 font-bold">REQ-2026-038</td><td>M. Reyes</td><td>Ring light + Mic</td><td><span class="text-green-600 font-semibold">Approved</span></td><td>Sep 28</td><td><a href="02_Accountability_Form.docx" download class="text-thryve-600 font-bold">Issue Form</a></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h3 class="font-bold text-sm mb-2">Issued Assets Log</h3>
+                        <ul class="text-xs space-y-1 text-slate-600" id="issuedAssets">
+                            <li>• Laptop — Ryan B. Ochenta (Issued Oct 1, 2026) — Accountability signed</li>
+                            <li>• Camera + Mic set — Live Ops POD (shared)</li>
+                        </ul>
+                    </div>
+                </div>
+
+    <!-- ==================== INTERACTIVE REQUEST MODAL ==================== -->
+    <div id="requestModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 hidden backdrop-blur-xs">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="font-bold text-base text-slate-800" id="modalTitle">File New Request</h3>
+                <button onclick="closeRequestModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Request Type</label>
+                    <select id="reqTypeSelect" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-thryve-500">
+                        <option value="Payslip">Payslip Copy</option>
+                        <option value="PTO">Paid Time Off (PTO Leave)</option>
+                        <option value="Half Day">Half Day Request</option>
+                        <option value="OT">Overtime (OT)</option>
+                        <option value="Schedule Change">Schedule Change Request</option>
+                        <option value="Equipment">Equipment / Asset Requisition</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Reason / Justification</label>
+                    <textarea id="reqReason" rows="3" placeholder="State reason or duration details..." class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:border-thryve-500"></textarea>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2">
+                <button onclick="closeRequestModal()" class="px-4 py-2 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200">Cancel</button>
+                <button onclick="submitNewRequest()" class="px-4 py-2 bg-thryve-600 text-white text-xs font-bold rounded-xl hover:bg-thryve-700 shadow">Submit Request</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+    <script>
+        
+        // Application State Data
+        let currentUser = {
+            name: "",
+            role: ""
+        };
+
+        let tasksData = [
+            { id: 1, title: "Review & approve 5 pending PTO leave requests", category: "urgent", status: "pending" },
+            { id: 2, title: "Finalize cut-off payroll summary for June 30", category: "urgent", status: "pending" },
+            { id: 3, title: "Sign intern evaluation sheet for IT interns", category: "pending", status: "pending" },
+            { id: 4, title: "Audit Live Ops attendance infractions log", category: "pending", status: "pending" },
+            { id: 5, title: "Confirm TikTok banner targets with Creatives Lead", category: "ongoing", status: "ongoing" }
+        ];
+
+        let requestsData = [
+            { id: "REQ-8841", name: "Maria Santos", type: "PTO", date: "Jul 10 - Jul 12", status: "Pending" },
+            { id: "REQ-8840", name: "Juan De Cruz", type: "Payslip", date: "June Cut-off", status: "Approved" },
+            { id: "REQ-8838", name: "Kevin Sy", type: "OT", date: "Jul 5 (3 Hours)", status: "Pending" }
+        ];
+
+        let internsData = [
+            { name: "John Mark Arceo", course: "IT", dept: "Live Operations", hours: "50 / 300 hrs", percent: 16, stage: "Kakastart lang", color: "bg-emerald-500", badgeClass: "bg-emerald-100 text-emerald-800" },
+            { name: "Samantha Nicole", course: "Multi media Arts", dept: "Marketing", hours: "160 / 300 hrs", percent: 53, stage: "Nakaka kalahati na", color: "bg-amber-500", badgeClass: "bg-amber-100 text-amber-800" },
+            { name: "Paolo Gutierrez", course: "Masscom", dept: "Live Operations", hours: "260 / 300 hrs", percent: 86, stage: "Patapos na", color: "bg-orange-500", badgeClass: "bg-orange-100 text-orange-800" },
+            { name: "Bea Clarisse", course: "HR", dept: "HR", hours: "300 / 300 hrs", percent: 100, stage: "Tapos na", color: "bg-rose-600", badgeClass: "bg-rose-100 text-rose-800" },
+            { name: "Gabriel Alonzo", course: "Office Admin", dept: "Admin", hours: "40 / 300 hrs", percent: 13, stage: "Kakastart lang", color: "bg-emerald-500", badgeClass: "bg-emerald-100 text-emerald-800" }
+        ];
+
+        // Reveals the workspace. Only valid after MTAuth has issued a session (see mt-access-control.js).
+        window.enterDemoLogin = function() {
+            try {
+              if (!(window.MTAuth && window.MTAuth.getSession())) return;
+              var auth = document.getElementById('authContainer');
+              if (auth) {
+                auth.classList.add('opacity-0', 'pointer-events-none');
+                auth.style.pointerEvents = 'none';
+                setTimeout(function() {
+                  if (!(window.MTAuth && window.MTAuth.getSession())) return;
+                  auth.classList.add('hidden');
+                  auth.style.display = 'none';
+                }, 150);
+              }
+              var app = document.getElementById('appContainer');
+              if (app) { app.style.display = ''; app.classList.remove('hidden'); }
+              if (window.rebuildSidebar) try { window.rebuildSidebar(); } catch(e) {}
+              console.log('[ThryveOne] Demo login OK');
+            } catch (e) { console.error(e); alert('Login error: ' + e.message); }
+        };
+
+        function logout() {
+            if (typeof window.mtLogout === 'function') { window.mtLogout(); return; }
+            if (window.MTAuth) window.MTAuth.signOut();
+            location.reload();
+        }
+
+        function switchTab(tabId) {
+            // Hide all tab contents
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            
+            // Show target
+            const target = document.getElementById(`tab-${tabId}-content`);
+            if (target) target.classList.remove('hidden');
+
+            // Reset navigation active state
+            document.querySelectorAll('.nav-item').forEach(el => {
+                el.className = "nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors hover:bg-thryve-800 hover:text-white text-slate-300";
+            });
+
+            // Set active class on clicked tab
+            const activeNav = document.getElementById(`nav-${tabId}`);
+            if (activeNav) {
+                activeNav.className = "nav-item w-full flex items-center px-3.5 py-2.5 rounded-xl text-sm font-bold transition-colors bg-thryve-500 text-slate-950 shadow-md";
+            }
+
+            // Breadcrumb title update
+            const breadcrumbMap = {
+                'home': 'Home Dashboard',
+                'requests': 'Requests Hub & Approvals',
+                'hr': 'HR & Recruitment Funnel',
+                'liveops': 'Live Operations Awareness',
+                'creatives': 'Creatives & Content Targets',
+                'ecommerce': 'Ecommerce Store Performance',
+                'interns': 'Intern Roster & Department Needs',
+                'schedule': 'Workforce Schedule Planning',
+                'documents': 'Documents & Maker',
+                'assets': 'Assets & Requisitions'
+            };
+            document.getElementById('currentBreadcrumb').innerText = breadcrumbMap[tabId] || 'Dashboard';
+        }
+
+        function renderTasks(filter = 'all') {
+            const container = document.getElementById('dailyTaskList');
+            container.innerHTML = '';
+
+            const filtered = tasksData.filter(t => filter === 'all' || t.category === filter);
+
+            filtered.forEach(task => {
+                let badgeClass = "bg-rose-100 text-rose-700 border-rose-200";
+                let categoryLabel = "URGENT";
+                if(task.category === 'pending') {
+                    badgeClass = "bg-amber-100 text-amber-700 border-amber-200";
+                    categoryLabel = "PENDING";
+                } else if(task.category === 'ongoing') {
+                    badgeClass = "bg-sky-100 text-sky-700 border-sky-200";
+                    categoryLabel = "ON-GOING";
+                }
+
+                const item = document.createElement('div');
+                item.className = "p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between hover:border-thryve-500/50 transition";
+                item.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <input type="checkbox" ${task.status === 'done' ? 'checked' : ''} onchange="toggleTask(${task.id})" class="w-4 h-4 text-thryve-600 rounded border-slate-300 focus:ring-thryve-500 cursor-pointer">
+                        <span class="text-xs font-semibold ${task.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800'}">${task.title}</span>
+                    </div>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-md border ${badgeClass}">${categoryLabel}</span>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        function toggleTask(id) {
+            const task = tasksData.find(t => t.id === id);
+            if(task) {
+                task.status = task.status === 'done' ? 'pending' : 'done';
+                renderTasks();
+            }
+        }
+
+        function filterTasks(category) {
+            renderTasks(category);
+        }
+
+        function renderRequests() {
+            const tbody = document.getElementById('requestsTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            requestsData.forEach(req => {
+                let statusBadge = "bg-amber-100 text-amber-800";
+                if(req.status === 'Approved') statusBadge = "bg-emerald-100 text-emerald-800";
+                if(req.status === 'Rejected') statusBadge = "bg-rose-100 text-rose-800";
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="p-3.5 pl-5 font-mono text-[11px] font-bold text-slate-600">${req.id}</td>
+                    <td class="p-3.5 font-bold text-slate-800">${req.name}</td>
+                    <td class="p-3.5"><span class="px-2 py-0.5 bg-slate-100 text-slate-800 rounded font-semibold text-[11px]">${req.type}</span></td>
+                    <td class="p-3.5 text-slate-600">${req.date}</td>
+                    <td class="p-3.5"><span class="px-2.5 py-1 rounded-full font-bold text-[10px] ${statusBadge}">${req.status}</span></td>
+                    <td class="p-3.5 pr-5 text-right space-x-1">
+                        <button onclick="updateReqStatus('${req.id}', 'Approved')" class="px-2 py-1 bg-emerald-600 text-white rounded text-[10px] font-bold hover:bg-emerald-700">Approve</button>
+                        <button onclick="updateReqStatus('${req.id}', 'Rejected')" class="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-bold hover:bg-slate-300">Reject</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function updateReqStatus(id, newStatus) {
+            if (window.switchTab) window.switchTab('requests');
+        }
+
+        function renderInterns() {
+            const tbody = document.getElementById('internsTableBody');
+            const filter = document.getElementById('internDeptFilter').value;
+            tbody.innerHTML = '';
+
+            const filtered = internsData.filter(i => filter === 'ALL' || i.dept === filter);
+
+            filtered.forEach(intern => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="p-3.5 pl-5 font-bold text-slate-800">${intern.name}</td>
+                    <td class="p-3.5"><span class="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-bold border border-slate-200">${intern.course}</span></td>
+                    <td class="p-3.5 text-slate-600 font-medium">${intern.dept}</td>
+                    <td class="p-3.5 font-mono text-slate-700">${intern.hours}</td>
+                    <td class="p-3.5 w-48">
+                        <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden mb-1">
+                            <div class="${intern.color} h-full rounded-full" style="width: ${intern.percent}%"></div>
+                        </div>
+                        <span class="text-[10px] text-slate-500 font-semibold">${intern.percent}% Completed</span>
+                    </td>
+                    <td class="p-3.5 pr-5">
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold ${intern.badgeClass}">
+                            ${intern.stage}
+                        </span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function openRequestModal(type = 'PTO') {
+            document.getElementById('reqTypeSelect').value = type;
+            document.getElementById('requestModal').classList.remove('hidden');
+        }
+
+        function closeRequestModal() {
+            document.getElementById('requestModal').classList.add('hidden');
+        }
+
+        function submitNewRequest() {
+            closeRequestModal();
+            if (window.switchTab) window.switchTab('requests');
+        }
+
+        function logNewViolation() {
+            const name = prompt("Enter Employee Name for Violation:");
+            if(!name) return;
+            const category = prompt("Enter Violation Category (e.g., Tardiness, Policy):", "Tardiness");
+
+            const tbody = document.getElementById('infractionsTableBody');
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="p-3 pl-5 text-slate-500">Just Now</td>
+                <td class="p-3 font-bold text-slate-800">${name}</td>
+                <td class="p-3">${category}</td>
+                <td class="p-3 text-slate-600">Manual HR violation entry</td>
+                <td class="p-3"><span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-[10px]">Logged</span></td>
+                <td class="p-3 text-slate-700">Under HR Review</td>
+            `;
+            tbody.prepend(tr);
+        }
+
+        function quickClockIn() {
+            const btn = document.getElementById('clockInBtn');
+            if (!btn) return;
+            const key = 'mt_clock_' + new Date().toISOString().slice(0,10);
+            let st = {};
+            try { st = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e) {}
+            const now = new Date();
+            const t = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            if (!st.in) {
+              st.in = t; st.inAt = now.toISOString();
+              localStorage.setItem(key, JSON.stringify(st));
+              btn.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i> <span>Clocked In (' + t + ')</span>';
+              btn.classList.remove('bg-slate-800'); btn.classList.add('bg-emerald-900');
+              btn.title = 'Click again to Clock Out';
+            } else if (!st.out) {
+              st.out = t; st.outAt = now.toISOString();
+              localStorage.setItem(key, JSON.stringify(st));
+              btn.innerHTML = '<i class="fa-solid fa-circle-xmark text-rose-300"></i> <span>Clocked Out (' + t + ')</span>';
+              btn.classList.remove('bg-emerald-900'); btn.classList.add('bg-rose-900');
+            } else {
+              alert('Already clocked out today (' + st.in + ' – ' + st.out + ').');
+            }
+        }
+        (function restoreClock(){
+          try {
+            const key = 'mt_clock_' + new Date().toISOString().slice(0,10);
+            const st = JSON.parse(localStorage.getItem(key) || '{}');
+            const btn = document.getElementById('clockInBtn');
+            if (!btn || !st.in) return;
+            if (st.out) {
+              btn.innerHTML = '<i class="fa-solid fa-circle-xmark text-rose-300"></i> <span>Clocked Out (' + st.out + ')</span>';
+              btn.classList.add('bg-rose-900');
+            } else {
+              btn.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i> <span>Clocked In (' + st.in + ')</span>';
+              btn.classList.add('bg-emerald-900');
+            }
+          } catch(e) {}
+        })();
+
+        // Initialize Application
+        window.onload = function() {
+            renderTasks();
+            renderRequests();
+            renderInterns();
+        };
+    </script>
+<!-- ===== ADD-ON: themes, languages, photo upload, automation ===== -->
+<style>
+html{--ink:#0b1220;--mute:#64748b;--page:#f1f5f9;--card:#ffffff;--line:#e2e8f0;--acc:#10b981;--acc2:#047857;--onacc:#06260f;--side:#022c0e;--side2:#0b3c18;--header:#ffffff;--header-border:#e2e8f0}
+html[data-pal=emerald]{--acc:#10b981;--acc2:#047857;--onacc:#06260f;--side:#022c0e;--side2:#0b3c18}
+html[data-pal=gold]{--acc:#d4a017;--acc2:#8a6508;--onacc:#1f1500;--side:#2a2108;--side2:#3d3010}
+html[data-pal=cloud]{--acc:#0ea5e9;--acc2:#0369a1;--onacc:#fff;--side:#0c4a6e;--side2:#075985}
+html[data-pal^=dark]{--ink:#f1f5f9;--mute:#94a3b8;--page:#0b1220;--card:#131c2e;--line:#243049;--side:#0a0f1a;--side2:#131c2e;--header:#0f172a;--header-border:#1e293b}
+html[data-pal=dark-blue]{--acc:#3b82f6;--acc2:#60a5fa;--onacc:#fff}
+html[data-pal=dark-silver]{--acc:#94a3b8;--acc2:#cbd5e1;--onacc:#0b1220}
+html[data-pal=dark-gold]{--acc:#e0b13a;--acc2:#f0c85a;--onacc:#1a1200}
+/* Core surfaces */
+body,main,.bg-slate-50,.bg-slate-100{background-color:var(--page)!important;color:var(--ink)!important}
+.bg-white{background-color:var(--card)!important}
+header.bg-white{background-color:var(--header)!important;border-color:var(--header-border)!important}
+.border-slate-200,.border-slate-100,.border-slate-300{border-color:var(--line)!important}
+.text-slate-900,.text-slate-800,.text-slate-700{color:var(--ink)!important}
+.text-slate-600,.text-slate-500,.text-slate-400{color:var(--mute)!important}
+html[data-pal^=dark] .text-slate-600,html[data-pal^=dark] .text-slate-500,html[data-pal^=dark] .text-slate-400{color:var(--mute)!important}
+html[data-pal^=dark] .bg-slate-200,html[data-pal^=dark] .bg-slate-100{background-color:#1e293b!important}
+html[data-pal^=dark] .bg-slate-800{background-color:#1e293b!important}
+html[data-pal^=dark] .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html[data-pal^=dark] .divide-y{border-color:var(--line)!important}
+/* Forms */
+main input,main select,main textarea,header input,#requestModal input,#requestModal select,#requestModal textarea,
+#docMakerPanel input,#docMakerPanel select,#docMakerPanel textarea{
+  background-color:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}
+/* Sidebar */
+aside.bg-thryve-900,aside .bg-thryve-dark{background-color:var(--side)!important}
+aside .bg-thryve-800,.bg-thryve-800{background-color:var(--side2)!important}
+.border-thryve-800{border-color:var(--side2)!important}
+/* Accent */
+.bg-thryve-500,.bg-thryve-600,.bg-thryve-700{background-color:var(--acc)!important}
+.text-thryve-500,.text-thryve-600,.text-thryve-700{color:var(--acc2)!important}
+aside .text-thryve-500{color:var(--acc)!important}
+.border-thryve-500{border-color:var(--acc)!important}
+.nav-item.bg-thryve-500{color:var(--onacc)!important;background-color:var(--acc)!important}
+/* Cards & tables under dark */
+html[data-pal^=dark] .rounded-2xl,html[data-pal^=dark] .rounded-xl{border-color:var(--line)}
+html[data-pal^=dark] table thead{background-color:#0f172a!important;color:#e2e8f0!important}
+html[data-pal^=dark] .shadow-sm,html[data-pal^=dark] .shadow{box-shadow:0 1px 3px rgba(0,0,0,.4)!important}
+/* Theme bar */
+#tbar select{font-size:12px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+/* Notif panel */
+#notifPanel{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important}
+#notifPanel .bg-slate-50{background:var(--page)!important}
+/* Ensure transition */
+html,body,main,aside,header,.bg-white,.bg-slate-50{transition:background-color .2s ease,color .15s ease,border-color .15s ease}
+</style>
+<script>
+(function(){
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* ---------- Language ---------- */
+const T=[
+['Main Navigation','Pangunahing Menu','Navegación principal'],['Home Page','Home','Inicio'],['Requests Hub','Mga Request','Solicitudes'],['Department Analytics','Analytics ng Departamento','Analítica por departamento'],['HR & Talent','HR at Talent','RR. HH. y Talento'],['Live Operations','Live Operations','Operaciones en vivo'],['Creatives Media','Creatives Media','Medios creativos'],['Ecommerce Ops','Ecommerce Ops','Operaciones e-commerce'],['Workforce & Planning','Mga Tauhan at Plano','Personal y planificación'],['Intern Management','Pamamahala ng Intern','Gestión de pasantes'],['Shifting Schedule','Iskedyul ng Shift','Horario de turnos'],['Command Center','Command Center','Centro de mando'],['Home Dashboard','Home Dashboard','Panel de inicio'],['Requests Hub & Approvals','Mga Request at Pag-apruba','Solicitudes y aprobaciones'],['Daily Action Tasks','Mga Gagawin Ngayon','Tareas del día'],['Reminders & Alerts','Mga Paalala at Alerto','Recordatorios y alertas'],['Recent Request Tickets','Mga Bagong Request','Solicitudes recientes'],['HR Department Analytics & Recruitment','HR Analytics at Recruitment','Analítica de RR. HH. y reclutamiento'],['Open requisitions, hiring pipeline, and headcount management.','Bukas na posisyon, hiring pipeline, at bilang ng tauhan.','Vacantes, proceso de contratación y plantilla.'],['Total Applicants','Kabuuang Aplikante','Total de candidatos'],['Avg Time-to-Hire','Karaniwang Tagal ng Pag-hire','Tiempo medio de contratación'],['Offer Acceptance Rate','Rate ng Pagtanggap ng Offer','Tasa de aceptación'],['Open Positions','Bukas na Posisyon','Puestos abiertos'],['Recruitment Funnel Pipeline','Recruitment Funnel','Embudo de reclutamiento'],['Open Job Requisitions','Bukas na Job Requisition','Vacantes abiertas'],['Approve','I-approve','Aprobar'],['Reject','Tanggihan','Rechazar'],['Pending','Naghihintay','Pendiente'],['Approved','Aprubado','Aprobado'],['Rejected','Tinanggihan','Rechazado'],['File New Request','Mag-file ng Request','Nueva solicitud'],['Intern Progress Tracker & Allocation','Progreso at Allocation ng Intern','Progreso y asignación de pasantes'],['Active Intern Rosters','Mga Aktibong Intern','Pasantes activos'],['Active Business','Aktibong Negosyo','Negocio activo'],['Workforce Schedule Planning','Kalendaryo ng Shift','Calendario de turnos'],
+['Employee & Applicant Photos','Litrato ng Empleyado at Aplikante','Fotos de empleados y candidatos'],['Save profile','I-save ang profile','Guardar perfil'],['Set my profile photo','Ilagay ang aking litrato','Mi foto de perfil'],['Remove','Alisin','Quitar'],['No photos yet. Attach one above.','Wala pang litrato. Mag-attach sa itaas.','Sin fotos. Adjunte una arriba.'],['Choose photo','Pumili ng litrato','Elegir foto']];
+const D={fil:{},es:{}};T.forEach(a=>{D.fil[a[0]]=a[1];D.es[a[0]]=a[2]});
+const PH_={fil:{'Search employee, request, or policy...':'Maghanap ng empleyado, request, o patakaran...','Full name':'Buong pangalan','Position / role':'Posisyon / role'},es:{'Search employee, request, or policy...':'Buscar empleado, solicitud o política...','Full name':'Nombre completo','Position / role':'Puesto / rol'}};
+const ORIG=new WeakMap();let lang=LS.get('mt_lang','en');
+const LOC={en:'en-PH',fil:'fil-PH',es:'es'};
+function one(n){if(!n.nodeValue||!n.nodeValue.trim())return;const p=n.parentNode&&n.parentNode.nodeName;if(p==='SCRIPT'||p==='STYLE'||p==='TEXTAREA')return;
+ const o=ORIG.has(n)?ORIG.get(n):n.nodeValue,k=o.replace(/\s+/g,' ').trim(),t=D[lang]&&D[lang][k];
+ if(t){if(!ORIG.has(n))ORIG.set(n,o);n.nodeValue=o.match(/^\s*/)[0]+t+o.match(/\s*$/)[0]}else if(ORIG.has(n)){n.nodeValue=ORIG.get(n);ORIG.delete(n)}}
+function tr(root){if(root.nodeType===3)return one(root);if(root.nodeType!==1)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode())one(n);
+ root.querySelectorAll('[placeholder]').forEach(e=>{if(!e.dataset.o)e.dataset.o=e.placeholder;e.placeholder=(PH_[lang]&&PH_[lang][e.dataset.o])||e.dataset.o})}
+let q=0;new MutationObserver(m=>{if(q)return;q=1;requestAnimationFrame(()=>{m.forEach(x=>x.addedNodes.forEach(tr));q=0})}).observe(document.body,{childList:true,subtree:true});
+function setLang(l){lang=l;LS.set('mt_lang',l);document.documentElement.lang=l==='fil'?'fil':l;tr(document.body);clock()}
+/* ---------- Theme ---------- */
+const PALS=[['premium','Premium · Deep Forest'],['emerald','Logo · Emerald'],['gold','Logo · Gold'],['aesthetic','Aesthetic · Sage'],['pastel-mint','Pastel · Mint'],['pastel-cream','Pastel · Cream'],['cloud','Aesthetic · Sky'],['dark-premium','Dark · Premium'],['dark-blue','Dark · Navy'],['dark-gold','Dark · Gold']];
+function setPal(p,persist=true){document.documentElement.dataset.pal=p;if(persist)LS.set('mt_pal',p);document.documentElement.classList.toggle('dark',String(p).startsWith('dark'));document.body.style.backgroundColor=getComputedStyle(document.documentElement).getPropertyValue('--page')}
+/* ---------- Clock ---------- */
+function clock(){const d=new Date(),z='Asia/Manila',a=document.getElementById('liveClockDate'),b=document.getElementById('liveClockTime');
+ if(a)a.textContent=d.toLocaleDateString(LOC[lang],{weekday:'long',month:'long',day:'numeric',timeZone:z});if(b)b.textContent=d.toLocaleTimeString(LOC[lang],{hour:'2-digit',minute:'2-digit',timeZone:z})+' PHT'}
+/* ---------- Automation ---------- */
+const TH={y:40,o:75};
+function autoIntern(){const st=p=>p>=100?['Tapos na','bg-rose-600','bg-rose-100 text-rose-800']:p>=TH.o?['Patapos na','bg-orange-500','bg-orange-100 text-orange-800']:p>=TH.y?['Nakaka kalahati na','bg-amber-500','bg-amber-100 text-amber-800']:['Kakastart lang','bg-emerald-500','bg-emerald-100 text-emerald-800'];
+ internsData.forEach(i=>{const m=String(i.hours).match(/(\d+)\s*\/\s*(\d+)/);if(!m)return;const p=Math.min(100,Math.round(+m[1]/+m[2]*100)),s=st(p);Object.assign(i,{percent:p,stage:s[0],color:s[1],badgeClass:s[2]})});renderInterns()}
+function save(){LS.set('mt_tasks',tasksData)}
+['updateReqStatus','submitNewRequest','toggleTask'].forEach(n=>{const f=window[n];window[n]=function(){const before=requestsData[0]&&requestsData[0].id,r=f.apply(this,arguments);
+ if(n==='submitNewRequest'&&requestsData[0]&&requestsData[0].id!==before){const x=requestsData[0];tasksData.unshift({id:Date.now(),title:`Review new ${x.type} request from ${x.name}`,category:'pending',status:'pending'});renderTasks()}
+ save();return r}});
+/* ---------- Photos ---------- */
+let PH=LS.get('mt_photos',[]);
+function squash(file,cb){if(!file||!/^image\//.test(file.type))return alert('Please choose an image file.');if(file.size>8e6)return alert('Image is too large (max 8 MB).');
+ const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const m=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,256,256);cb(c.toDataURL('image/jpeg',.8))};im.src=r.result};r.readAsDataURL(file)}
+function avatar(src,name,sz){const ini=esc((name||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase());
+ return src?`<img src="${src}" alt="${esc(name)}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover">`:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center;font-weight:700">${ini}</div>`}
+function drawPhotos(){const g=document.getElementById('phGrid');if(!g)return;
+ g.innerHTML=PH.map(p=>`<div class="p-3 rounded-xl border border-slate-200 bg-white text-center text-xs">${'<div style="display:flex;justify-content:center;margin-bottom:6px">'+avatar(p.img,p.name,72)+'</div>'}<p class="font-bold text-slate-800">${esc(p.name)}</p><p class="text-slate-500">${esc(p.role||'')} · ${esc(p.type)}</p><button data-id="${p.id}" class="phDel mt-2 px-2 py-1 bg-slate-200 text-slate-700 rounded text-[10px] font-bold">Remove</button></div>`).join('')||'<p class="text-xs text-slate-500">No photos yet. Attach one above.</p>';
+ g.querySelectorAll('.phDel').forEach(b=>b.onclick=()=>{PH=PH.filter(x=>String(x.id)!==b.dataset.id);LS.set('mt_photos',PH);drawPhotos()})}
+function setMe(src){const a=document.getElementById('userAvatar');if(!a)return;const box=a.parentElement;if(src){box.style.background=`url(${src}) center/cover`;a.style.display='none'}else{box.style.background='';a.style.display=''}}
+function buildPhotoCard(){const hr=document.getElementById('tab-hr-content');if(!hr)return;const c=document.createElement('div');c.className='bg-white p-5 rounded-2xl shadow-sm border border-slate-200';
+ c.innerHTML=`<h3 class="font-bold text-sm text-slate-800 mb-4"><i class="fa-solid fa-camera text-thryve-600"></i> Employee & Applicant Photos</h3>
+ <div class="flex flex-wrap gap-2 items-center mb-4"><input id="phName" placeholder="Full name" class="px-3 py-1.5 text-xs border rounded-lg"><input id="phRole" placeholder="Position / role" class="px-3 py-1.5 text-xs border rounded-lg"><select id="phType" class="px-3 py-1.5 text-xs border rounded-lg"><option>Employee</option><option>Applicant</option><option>Intern</option></select><label class="px-3 py-1.5 text-xs font-bold bg-slate-200 text-slate-800 rounded-lg cursor-pointer">Choose photo<input id="phFile" type="file" accept="image/*" capture="user" hidden></label><span id="phFn" class="text-[11px] text-slate-500"></span><button id="phSave" class="px-3 py-1.5 text-xs font-bold bg-thryve-600 text-white rounded-lg">Save profile</button><button id="phMe" class="px-3 py-1.5 text-xs font-bold border border-thryve-500 text-thryve-700 rounded-lg">Set my profile photo</button><input id="phMeFile" type="file" accept="image/*" hidden></div><div id="phGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3"></div>`;
+ hr.appendChild(c);let img=null;
+ document.getElementById('phFile').onchange=e=>squash(e.target.files[0],d=>{img=d;document.getElementById('phFn').textContent='✓ '+e.target.files[0].name});
+ document.getElementById('phSave').onclick=()=>{const n=document.getElementById('phName').value.trim();if(!n)return alert('Enter a full name.');PH.unshift({id:Date.now(),name:n,role:document.getElementById('phRole').value.trim(),type:document.getElementById('phType').value,img});LS.set('mt_photos',PH);img=null;['phName','phRole','phFile'].forEach(i=>document.getElementById(i).value='');document.getElementById('phFn').textContent='';drawPhotos()};
+ document.getElementById('phMe').onclick=()=>document.getElementById('phMeFile').click();
+ document.getElementById('phMeFile').onchange=e=>squash(e.target.files[0],d=>{LS.set('mt_me',d);setMe(d)});drawPhotos()}
+/* ---------- Boot ---------- */
+window.addEventListener('load',()=>{
+ const st=LS.get('mt_tasks',null);if(st)tasksData=st;
+ renderTasks();renderRequests();autoIntern();
+ const bar=document.querySelector('header > div:last-child');
+ bar.insertAdjacentHTML('afterbegin',`<div id="tbar" class="flex items-center gap-2"><select id="langSel" aria-label="Language"><option value="en">English</option><option value="fil">Tagalog (Filipino)</option></select><select id="palSel" aria-label="Theme">${PALS.map(p=>`<option value="${p[0]}">${p[1]}</option>`).join('')}</select></div>`);
+ const ls=document.getElementById('langSel'),ps=document.getElementById('palSel');ls.value=lang;ps.value='premium';setPal(ps.value,false);
+ ls.onchange=()=>setLang(ls.value);ps.onchange=()=>setPal(ps.value);
+ if(window.MTAuth&&window.MTAuth.providerName()==='demo')buildPhotoCard();const me=LS.get('mt_me',null);if(me)setMe(me);
+ setLang(lang);setInterval(clock,30000);
+});
+})();
+</script>
+
+<!-- ===== ADD-ON 2: Employee/Intern views, Announcement Hub, Messenger, FAQ assistant ===== -->
+<script>
+(function(){
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id),Z='Asia/Manila';
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:Z}),nowT=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:Z});
+const add=n=>{const d=new Date(today()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const mins=t=>{const a=t.split(':');return +a[0]*60+ +a[1]},SHIFT='09:00';
+const U={admin:{name:'Juan De Cruz',role:'HR Ops Manager'},emp:{name:'Maria Santos',role:'Live Streamer',dept:'Live Operations',id:'MT-0102',oic:'Bea Villar',type:'Contractor',start:'2026-01-12'},intern:{name:'Samantha Nicole',role:'Marketing Intern',dept:'Marketing',id:'MT-INT-014',oic:'Marco Dela Cruz',type:'Intern',start:'2026-08-10',school:'Multi media Arts'}};
+let mode=LS.get('mt_mode','admin'),chan='HR Team';window.__U=U;
+let EV=[],AN=[];
+let MD=LS.get('mt_md',null)||[{n:'Maria Santos',k:'Merit',p:5,r:'Exceeded daily live-hour target (sample)',d:add(-6)},{n:'Maria Santos',k:'Demerit',p:-2,r:'Late time-in (sample)',d:add(-3)}];
+let RP=LS.get('mt_rp',[]),CH=LS.get('mt_chat',null)||{'HR Team':[{n:'Juan De Cruz',t:'Welcome! Message HR here for concerns.',s:'09:00'}],'All Hands':[],'Live Operations':[],'Creatives':[]},FQ=LS.get('mt_faq',[]);
+const sv=()=>{LS.set('mt_md',MD);LS.set('mt_rp',RP);LS.set('mt_chat',CH);LS.set('mt_faq',FQ)};
+const C=(h,b)=>`<div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200"><h3 class="font-bold text-sm text-slate-800 mb-3">${h}</h3>${b}</div>`;
+const IN='px-3 py-1.5 text-xs border rounded-lg',BT='px-3 py-1.5 text-xs font-bold bg-thryve-600 text-white rounded-lg';
+const KP=(a,b)=>`<div class="p-4 bg-white rounded-xl border border-slate-200"><p class="text-[11px] text-slate-500 font-semibold">${a}</p><p class="text-2xl font-black text-slate-800 mt-1">${b}</p></div>`;
+const FAQ0=[
+{q:'Paano mag-Time In / Time Out?',a:'Pumunta sa Home at pindutin ang Time In pagdating at Time Out pag-uwi. Naka-record ito sa oras ng Manila at lalabas sa Time In | Time Out Summary.',k:['time in','time out','clock','oras','attendance']},
+{q:'Paano mag-file ng PTO, Half Day, OT o Payslip?',a:'Buksan ang Requests Hub at pindutin ang File New Request. Magiging Pending ito hanggang ma-approve o ma-reject ng HR/OIC.',k:['pto','leave','half day','ot','overtime','payslip','request']},
+{q:'Saan makikita ang merits at demerits ko?',a:'Sa Profile, sa section na Merits and Demerits. Makikita rin ang net points.',k:['merit','demerit','points']},
+{q:'Paano mag-submit ng SOD, Mid Day o EOD report?',a:'Sa Profile, sa Reports section: piliin ang uri ng report, isulat ang laman, at i-submit. Isang beses lang kada uri kada araw.',k:['sod','eod','mid day','midday','report']},
+{q:'Paano makita ang intern hours ko?',a:'Sa Home ng Intern View, makikita ang rendered hours, remaining hours, at progress bar.',k:['intern','hours','oras','progress','remaining']},
+{q:'Saan makikita ang announcements at events?',a:'Sa Announcement Hub ang mga anunsyo. Sa Home ang Current Events at Upcoming Events.',k:['announcement','event','anunsyo']},
+{q:'Sino ang kokontakin para sa HR concerns?',a:'Gamitin ang Messenger at piliin ang HR Team channel.',k:['hr','concern','contact','message','tulong']}];
+const tlKey=()=>'mt_tl_'+mode;
+function TL(){let l=LS.get(tlKey(),null);if(!l){l=[1,2,3,4].map(n=>({d:add(-n),i:['08:52','09:11','08:58','09:02'][n-1],o:['18:03','18:00','18:10','18:01'][n-1]}));LS.set(tlKey(),l)}return l}
+const hrs=x=>x.o?(mins(x.o)-mins(x.i))/60:0;
+function ehome(){const u=U[mode],l=TL(),t=l.find(x=>x.d===today()),done=l.filter(x=>x.o),tot=done.reduce((s,x)=>s+hrs(x),0),late=l.filter(x=>mins(x.i)>mins(SHIFT)).length;
+ const ev=EV.filter(e=>e.d===today()),up=EV.filter(e=>e.d>today()).sort((a,b)=>a.d<b.d?-1:1).slice(0,5);
+ let ip='';if(mode==='intern'){const i=internsData.find(x=>x.name===u.name),m=i&&String(i.hours).match(/(\d+)\s*\/\s*(\d+)/);if(m){const r=+m[1],q=+m[2];ip=C('Intern Progress',`<p class="text-xs mb-2"><b>${r}</b> / ${q} hrs rendered · <b>${Math.max(0,q-r)}</b> hrs remaining</p><div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden"><div class="${i.color} h-full" style="width:${i.percent}%"></div></div><p class="text-[11px] text-slate-500 mt-1">${i.percent}% · ${esc(i.stage)}</p>`)}}
+ const evl=a=>a.length?a.map(e=>`<div class="py-2 border-b border-slate-100 text-xs"><b class="text-slate-800">${esc(e.t)}</b><span class="text-slate-500"> · ${e.d} · ${esc(e.n||'')}</span></div>`).join(''):'<p class="text-xs text-slate-500">Wala pa.</p>';
+ return `<div><h1 class="text-xl font-extrabold text-slate-900">Magandang Araw, ${esc(u.name.split(' ')[0])}! 👋</h1><p class="text-xs text-slate-500">${esc(u.role)} · ${today()}</p></div>
+ <div class="flex flex-wrap items-center gap-3"><button onclick="MTX.tin()" ${t?'disabled':''} class="${BT} disabled:opacity-40">Time In</button><button onclick="MTX.tout()" ${t&&!t.o?'':'disabled'} class="${BT} disabled:opacity-40">Time Out</button><span class="text-xs text-slate-500">${t?`In ${t.i}${t.o?' · Out '+t.o:' · naka-duty'}`:'Hindi pa naka-Time In'}</span></div>
+ <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">${KP('Days Logged',l.length)}${KP('Total Hours',tot.toFixed(1))}${KP('Late (after '+SHIFT+')',late)}${KP('Today',t?(t.o?'Completed':'On duty'):'No log')}</div>
+ ${C('Time In | Time Out Summary Report',`<div class="overflow-x-auto"><table class="w-full text-xs text-left"><tr class="text-slate-500"><th class="py-2">Date</th><th>Time In</th><th>Time Out</th><th>Hours</th><th>Status</th></tr>${l.slice(0,10).map(x=>`<tr class="border-t border-slate-100"><td class="py-2">${x.d}</td><td>${x.i}</td><td>${x.o||'—'}</td><td>${x.o?hrs(x).toFixed(1):'—'}</td><td>${mins(x.i)>mins(SHIFT)?'Late':'On time'}</td></tr>`).join('')}</table></div><p class="text-[10px] text-slate-500 mt-2">Sample past entries. Shift start assumed ${SHIFT}; HR can change it.</p>`)}
+ ${ip}<div class="grid md:grid-cols-2 gap-4">${C('Current Events',evl(ev))}${C('Upcoming Events',evl(up))}</div>`}
+function eprofile(){const u=U[mode],ph=LS.get('mt_me_'+mode,null),mine=MD.filter(x=>x.n===u.name),net=mine.reduce((s,x)=>s+x.p,0),td=today(),mr=RP.filter(r=>r.n===u.name);
+ const f=[['MT-Access ID',u.id],['Department',u.dept],['Position',u.role],['OIC / Reporting Lead',u.oic],['Engagement',u.type],['Start Date',u.start]];if(u.school)f.push(['Course / School',u.school]);
+ const av=ph?`<img src="${ph}" style="width:96px;height:96px;border-radius:50%;object-fit:cover">`:`<div style="width:96px;height:96px;border-radius:50%;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:28px">${esc(u.name.split(' ').map(w=>w[0]).join('').slice(0,2))}</div>`;
+ return `<div class="grid md:grid-cols-2 gap-4">${C('Photo | Employee Details',`<div class="flex items-center gap-4 mb-3">${av}<div><p class="font-bold text-slate-800">${esc(u.name)}</p><label class="${BT} cursor-pointer inline-block mt-1">Upload photo<input type="file" accept="image/*" hidden onchange="MTX.photo(this)"></label></div></div><dl class="grid grid-cols-2 gap-y-1 text-xs">${f.map(x=>`<dt class="text-slate-500">${x[0]}</dt><dd class="text-slate-800 font-semibold">${esc(x[1])}</dd>`).join('')}</dl><p class="text-[10px] text-slate-500 mt-2">Sample details for the demo.</p>`)}
+ ${C('Merits and Demerits',`<p class="text-xs mb-2">Net points: <b class="text-slate-800">${net>0?'+':''}${net}</b></p>${mine.map(x=>`<div class="py-1.5 border-b border-slate-100 text-xs"><b>${x.k==='Merit'?'+':''}${x.p}</b> · ${esc(x.k)} · ${esc(x.r)} <span class="text-slate-500">(${x.d})</span></div>`).join('')||'<p class="text-xs text-slate-500">Walang record.</p>'}`)}</div>
+ ${C('Reports (SOD · Mid Day · EOD)',`<div class="flex flex-wrap gap-2 mb-3">${['SOD','Mid Day','EOD'].map(t=>{const r=mr.find(x=>x.type===t&&x.d===td);return `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${r?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'}">${t}: ${r?'✓ '+r.s:'Not submitted'}</span>`}).join('')}</div>
+ <div class="flex flex-wrap gap-2 items-start"><select id="rpT" class="${IN}"><option>SOD</option><option>Mid Day</option><option>EOD</option></select><textarea id="rpX" rows="3" placeholder="Report details" class="${IN} flex-1 min-w-[220px]"></textarea><button onclick="MTX.rep()" class="${BT}">Submit report</button></div>
+ <div class="mt-3">${mr.slice(0,6).map(r=>`<div class="py-1.5 border-b border-slate-100 text-xs"><b>${r.type}</b> · ${r.d} ${r.s}<br><span class="text-slate-600">${esc(r.text)}</span></div>`).join('')}</div>`)}`}
+function chat(){const me=U[mode].name,m=CH[chan]||[];
+ return `<div><h1 class="text-xl font-extrabold text-slate-900">Messenger</h1><p class="text-xs text-slate-500">Demo chat sa loob ng browser na ito. Para real-time sa lahat ng user, kailangan ng backend.</p></div>
+ <div class="grid md:grid-cols-4 gap-4"><div class="md:col-span-1 bg-white rounded-2xl border border-slate-200 p-3 space-y-1">${Object.keys(CH).map(c=>`<button onclick="MTX.ch('${c}')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-bold ${c===chan?'bg-thryve-600 text-white':'text-slate-700'}"># ${c}</button>`).join('')}</div>
+ <div class="md:col-span-3 bg-white rounded-2xl border border-slate-200 p-4"><div id="chBox" style="height:320px;overflow-y:auto" class="space-y-2 mb-3">${m.map(x=>`<div class="flex ${x.n===me?'justify-end':''}"><div class="max-w-[75%] px-3 py-2 rounded-xl text-xs ${x.n===me?'bg-thryve-600 text-white':'bg-slate-100 text-slate-800'}"><b>${esc(x.n)}</b> <span class="opacity-70">${x.s}</span><br>${esc(x.t)}</div></div>`).join('')||'<p class="text-xs text-slate-500">Walang message pa.</p>'}</div>
+ <div class="flex gap-2"><input id="chIn" placeholder="Mag-type ng message…" onkeydown="if(event.key==='Enter')MTX.send()" class="${IN} flex-1"><button onclick="MTX.send()" class="${BT}">Send</button></div></div></div>`}
+function ai(){const all=FAQ0.concat(FQ);
+ return `<div><h1 class="text-xl font-extrabold text-slate-900">Matt</h1><p class="text-xs text-slate-500">Rule-based na FAQ assistant ito (hindi live AI model). Sinasagot nito ang mga tanong gamit ang FAQ list sa ibaba.</p></div>
+ ${C('Magtanong',`<div class="flex gap-2 mb-2"><input id="aiQ" placeholder="Hal. Paano mag-file ng PTO?" onkeydown="if(event.key==='Enter')MTX.ask()" class="${IN} flex-1"><button onclick="MTX.ask()" class="${BT}">Ask</button></div><div id="aiOut" class="text-xs p-3 rounded-lg bg-slate-100 text-slate-800">Magtanong tungkol sa Time In/Out, requests, reports, merits, o intern hours.</div>`)}
+ ${C('FAQ',all.map(x=>`<details class="py-2 border-b border-slate-100 text-xs"><summary class="font-bold cursor-pointer text-slate-800">${esc(x.q)}</summary><p class="mt-1 text-slate-600">${esc(x.a)}</p></details>`).join(''))}
+ ${mode==='admin'?C('Dagdag na FAQ (HR)',`<div class="flex flex-wrap gap-2"><input id="fqQ" placeholder="Tanong" class="${IN} flex-1"><input id="fqA" placeholder="Sagot" class="${IN} flex-1"><input id="fqK" placeholder="keywords, comma-separated" class="${IN}"><button onclick="MTX.addFaq()" class="${BT}">Add</button></div>`):''}`}
+const R={ehome,eprofile,chat,ai};
+function paint(id){const e=$('tab-'+id+'-content');if(e&&R[id])e.innerHTML=R[id]()}
+function paintAll(){Object.keys(R).forEach(paint);adm()}
+function adm(){const b=$('admBox');if(!b)return;b.innerHTML=`<div class="flex flex-wrap gap-2 mb-3"><select id="mdN" class="${IN}"><option>${U.emp.name}</option><option>${U.intern.name}</option></select><select id="mdK" class="${IN}"><option>Merit</option><option>Demerit</option></select><input id="mdP" type="number" min="1" value="1" class="${IN} w-20"><input id="mdR" placeholder="Reason" class="${IN} flex-1"><button onclick="MTX.addMD()" class="${BT}">Add record</button></div>
+ <div class="grid md:grid-cols-2 gap-4 text-xs"><div><b>Recent merits/demerits</b>${MD.slice(-5).reverse().map(x=>`<div class="py-1 border-b border-slate-100">${esc(x.n)} · ${x.p>0?'+':''}${x.p} · ${esc(x.r)}</div>`).join('')}</div><div><b>Submitted reports</b>${RP.slice(0,6).map(r=>`<div class="py-1 border-b border-slate-100">${esc(r.n)} · ${r.type} · ${r.d} ${r.s}</div>`).join('')||'<p class="text-slate-500">Wala pa.</p>'}</div></div>`}
+function me(src){const a=$('userAvatar'),b=a.parentElement;if(src){b.style.background=`url(${src}) center/cover`;a.style.display='none'}else{b.style.background='';a.style.display=''}}
+function setMode(m,navigate=true){mode=m;LS.set('mt_mode',m);const u=U[m];currentUser.name=u.name;currentUser.role=u.role;$('userNameDisplay').textContent=u.name;$('userRoleDisplay').textContent=u.role;$('userAvatar').textContent=u.name.split(' ').map(w=>w[0]).join('').slice(0,2);
+ me(LS.get(m==='admin'?'mt_me':'mt_me_'+m,null));
+ document.querySelectorAll('aside nav > *').forEach(e=>{e.style.display=(e.dataset.modes||'admin').split(',').includes(m)?'':'none'});
+ paintAll();renderRequests();if(navigate)switchTab(m==='admin'?'home':'ehome')}
+window.MTX={
+ tin(){const l=TL();if(l.find(x=>x.d===today()))return;l.unshift({d:today(),i:nowT(),o:''});LS.set(tlKey(),l);paint('ehome')},
+ tout(){const l=TL(),t=l.find(x=>x.d===today());if(!t||t.o)return;t.o=nowT();LS.set(tlKey(),l);paint('ehome')},
+ photo(i){const f=i.files[0];if(!f||!/^image\//.test(f.type)||f.size>8e6)return alert('Choose an image under 8 MB.');const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const m=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,256,256);const d=c.toDataURL('image/jpeg',.8);LS.set('mt_me_'+mode,d);me(d);paint('eprofile')};im.src=r.result};r.readAsDataURL(f)},
+ rep(){const t=$('rpT').value,x=$('rpX').value.trim(),n=U[mode].name;if(!x)return alert('Isulat ang laman ng report.');if(RP.find(r=>r.n===n&&r.type===t&&r.d===today()))return alert(t+' report is already submitted today.');RP.unshift({id:Date.now(),n,type:t,text:x,d:today(),s:nowT()});sv();paint('eprofile')},
+ ch(c){chan=c;paint('chat');const b=$('chBox');b.scrollTop=b.scrollHeight},
+ send(){const i=$('chIn'),t=i.value.trim();if(!t)return;(CH[chan]=CH[chan]||[]).push({n:U[mode].name,t,s:nowT()});sv();paint('chat');const b=$('chBox');b.scrollTop=b.scrollHeight;$('chIn').focus()},
+ ask(){const q=$('aiQ').value.toLowerCase().trim();if(!q)return;let best=null,sc=0;FAQ0.concat(FQ).forEach(f=>{const s=(f.k||[]).filter(w=>q.includes(w)).length*2+f.q.toLowerCase().split(/\W+/).filter(w=>w.length>3&&q.includes(w)).length;if(s>sc){sc=s;best=f}});
+  $('aiOut').textContent=best?best.a:'Hindi ko makita ang sagot dito. Magtanong sa HR Team sa Messenger.'},
+ addFaq(){const q=$('fqQ').value.trim(),a=$('fqA').value.trim();if(!q||!a)return alert('Fill in question and answer.');FQ.push({q,a,k:$('fqK').value.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean)});sv();paint('ai')},
+ addMD(){const r=$('mdR').value.trim(),p=Math.abs(+$('mdP').value||0),k=$('mdK').value;if(!r||!p)return alert('Enter points and reason.');MD.push({n:$('mdN').value,k,p:k==='Merit'?p:-p,r,d:today()});sv();adm();paint('eprofile')}};
+window.addEventListener('load',()=>{
+ requestsData=requestsData.filter(r=>r.type!=='CA');
+ const rr=renderRequests;renderRequests=function(){rr();if(mode!=='admin'){const nm=U[mode].name;[...$('requestsTableBody').rows].forEach(tr=>{if(tr.cells[1].textContent.trim()!==nm)tr.remove();else tr.cells[5].innerHTML=''})}};
+ const st=switchTab;switchTab=function(id){st(id);const m={ehome:'Home',eprofile:'Profile',chat:'Messenger',ai:'Matt'};if(m[id])$('currentBreadcrumb').innerText=m[id]};
+ const host=$('tab-home-content').parentNode;['ehome','eprofile','hub','chat','ai'].forEach(id=>{const d=document.createElement('div');d.id='tab-'+id+'-content';d.className='tab-content space-y-6 hidden';host.appendChild(d)});
+ const base=$('nav-home'),mk=(id,l,ic,ms)=>{const b=base.cloneNode(true);b.id='nav-'+id;b.dataset.modes=ms;b.setAttribute('onclick',`switchTab('${id}')`);b.innerHTML=`<i class="fa-solid ${ic} w-5 text-center mr-3 text-base text-thryve-500"></i><span>${l}</span>`;base.after(b)};
+ mk('ai','Matt','fa-robot','admin,emp,intern');mk('chat','Messenger','fa-comments','admin,emp,intern');mk('eprofile','My Profile','fa-id-card','emp,intern');mk('ehome','Home','fa-house','emp,intern');
+ $('nav-requests').dataset.modes='admin,emp,intern';
+ const hr=$('tab-hr-content');if(hr&&window.MTAuth&&window.MTAuth.providerName()==='demo'){const c=document.createElement('div');c.className='bg-white p-5 rounded-2xl shadow-sm border border-slate-200';c.innerHTML='<h3 class="font-bold text-sm text-slate-800 mb-3">Merits, Demerits & Report Inbox</h3><div id="admBox"></div>';hr.appendChild(c)}
+ (function(){
+  function ensureMode(){
+    const t=$('tbar');
+    if(t&&!$('modeSel'))t.insertAdjacentHTML('afterbegin','<select id="modeSel" aria-label="View"><option value="admin">Admin / Management View</option><option value="emp">Employee View</option><option value="intern">Intern View</option></select>');
+    const ms=$('modeSel');
+    if(ms){ms.value=mode;ms.onchange=e=>setMode(e.target.value);}
+  }
+  ensureMode();
+  setTimeout(ensureMode,500);
+  setTimeout(ensureMode,1500);
+ })();
+ setMode(mode,false);
+});
+})();
+</script>
+
+
+<script>
+/* ========== ThryveOne ENHANCEMENTS (Logo + Calendar + Notif + Docs + Assets) ========== */
+window.__mtNotifs = [];
+
+function visibleNotifications(){
+  const user = window.MTAuth && window.MTAuth.getUser();
+  const roles = ['management','hr_admin','hr_intern','oic','independent_contractor','intern'];
+  if(!user || !user.id || !roles.includes(user.role) || (user.status && user.status !== 'active')) return [];
+  return window.__mtNotifs.filter(n=>n && Array.isArray(n.roles) && n.roles.includes(user.role));
+}
+function escapeNotif(value){
+  return String(value == null ? '' : value).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function toggleNotifPanel(){
+  const p = document.getElementById('notifPanel');
+  if(!p) return;
+  p.classList.toggle('hidden');
+  if(!p.classList.contains('hidden')) renderNotifList();
+}
+function renderNotifList(){
+  const list = document.getElementById('notifList');
+  const badge = document.getElementById('notifBadge');
+  if(!list) return;
+  const items = visibleNotifications();
+  const unread = items.filter(n=>!n.read).length;
+  if(badge){ badge.textContent = unread; badge.style.display = unread ? 'flex' : 'none'; }
+  list.innerHTML = items.map((n, i) => `
+    <button type="button" class="w-full text-left p-3 border-b border-slate-50 hover:bg-slate-50 ${n.read?'opacity-50':''}" onclick="markNotifRead(${i})">
+      <div class="flex justify-between"><span class="font-bold ${n.type==='urgent'?'text-rose-600':n.type==='request'?'text-blue-600':'text-thryve-700'}">${escapeNotif(n.title)}</span><span class="text-slate-400">${escapeNotif(n.time)}</span></div>
+      <div class="text-slate-600 mt-0.5">${escapeNotif(n.msg)}</div>
+    </button>`).join('') || '<div class="p-4 text-center text-slate-400">Notification panel is not connected to a verified live feed.</div>';
+}
+function markNotifRead(index){
+  const n = visibleNotifications()[index];
+  if(n) n.read = true;
+  renderNotifList();
+}
+function markAllNotifsRead(){
+  visibleNotifications().forEach(n=>n.read=true);
+  renderNotifList();
+}
+document.addEventListener('click', e=>{
+  const wrap = document.getElementById('notifWrap');
+  const panel = document.getElementById('notifPanel');
+  if(wrap && panel && !wrap.contains(e.target)) panel.classList.add('hidden');
+});
+
+function docMaker(type){
+  if(!canUseLegacyDocumentTools()) return false;
+  const panel = document.getElementById('docMakerPanel');
+  const title = document.getElementById('docMakerTitle');
+  if(!panel) return;
+  panel.classList.remove('hidden');
+  const titles = {contract:'Generate Independent Contractor Agreement', certificate:'Generate Certificate of Completion', infraction:'Generate Notice to Explain / Infraction', handbook:'Handbook Acknowledgment'};
+  if(title) title.textContent = titles[type] || 'Document Generator';
+  panel.dataset.type = type;
+  document.getElementById('docPreview').classList.add('hidden');
+}
+function generateDocPreview(){
+  if(!canUseLegacyDocumentTools()) return false;
+  const name = document.getElementById('dmName')?.value || '[Full Name]';
+  const role = document.getElementById('dmRole')?.value || '[Role]';
+  const addr = document.getElementById('dmAddr')?.value || '[Address]';
+  const date = document.getElementById('dmDate')?.value || new Date().toISOString().slice(0,10);
+  const type = document.getElementById('docMakerPanel')?.dataset.type || 'contract';
+  const prev = document.getElementById('docPreview');
+  if(!prev) return;
+  prev.classList.remove('hidden');
+  if(type==='certificate'){
+    prev.innerHTML = `<div class="text-center"><img src="logo-thryve.png" class="h-16 mx-auto mb-2"><strong>CERTIFICATION OF INTERNSHIP COMPLETION</strong><br><br>
+    This is to certify that <b>${name}</b> has successfully completed internship hours at M-Thryve Digital Marketing Services.<br>
+    Role: ${role}<br>Date Issued: ${date}<br><br>
+    <em>Download the full DOCX template above and fill in remaining fields. For production, this will generate a full signed PDF.</em></div>`;
+  } else if(type==='contract'){
+    prev.innerHTML = `<strong>INDEPENDENT CONTRACTOR AGREEMENT</strong> — ${role}<br><br>
+    Parties: M-THRYVE DIGITAL MARKETING SERVICES and <b>${name}</b> (${addr})<br>
+    Effective: ${date}<br><br>
+    This Agreement engages the Contractor as an independent contractor (not employee). Compensation, KPIs, SOPs, Asset Accountability, and Termination terms follow the role-specific UPDATED template.<br><br>
+    <em>Full contract text is available in the Document Maker templates. Use the role-specific DOCX for signature.</em>`;
+  } else if(type==='infraction'){
+    prev.innerHTML = `<strong>NOTICE TO EXPLAIN</strong><br><br>To: <b>${name}</b> (${role})<br>Date: ${date}<br><br>
+    You are required to submit a written explanation within the prescribed period regarding the reported infraction/policy violation.<br>
+    Failure to respond may result in further disciplinary action consistent with due process under the Contractor Agreement and Company Handbook.`;
+  } else {
+    prev.innerHTML = `Handbook Acknowledgment for <b>${name}</b> — ${date}. Contractor confirms having read and agreed to the 2026 Company Handbook.`;
+  }
+}
+function canUseLegacyDocumentTools(){
+  const auth = window.MTAuth;
+  const user = auth && typeof auth.getUser === 'function' ? auth.getUser() : null;
+  if(!user || user.role==='management') return false;
+  return !!(user && auth && typeof auth.canAccess === 'function' &&
+    auth.canAccess(user.role, 'hr') && auth.canAccess(user.role, 'documents'));
+}
+function syncLegacyDocumentTools(){
+  const tools = document.getElementById('mt-legacy-document-tools');
+  if(!tools) return false;
+  const allowed = canUseLegacyDocumentTools();
+  tools.hidden = !allowed;
+  tools.setAttribute('aria-hidden', String(!allowed));
+  return allowed;
+}
+function openAssetReq(){
+  // Reuse request modal with Equipment type
+  const sel = document.getElementById('reqTypeSelect');
+  if(sel){ sel.value = 'Equipment'; }
+  if(typeof openRequestModal === 'function') openRequestModal();
+  else if(document.getElementById('requestModal')) document.getElementById('requestModal').classList.remove('hidden');
+  alert('Tip: Select "Equipment / Asset Requisition" and describe the item. After approval, issue the Accountability Form for signature.');
+}
+
+// Hook into switchTab
+const _origSwitch = window.switchTab;
+window.switchTab = function(id){
+  if(typeof _origSwitch === 'function') _origSwitch(id);
+  else {
+    document.querySelectorAll('.tab-content').forEach(el=>el.classList.add('hidden'));
+    const t = document.getElementById('tab-'+id+'-content');
+    if(t) t.classList.remove('hidden');
+    document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('bg-thryve-500','text-slate-950','font-bold','shadow-md'));
+    const nav = document.getElementById('nav-'+id);
+    if(nav) nav.classList.add('bg-thryve-500','text-slate-950','font-bold','shadow-md');
+  }
+  if(id==='documents') syncLegacyDocumentTools();
+  if(id==='documents' || id==='assets'){
+    const t = document.getElementById('tab-'+id+'-content');
+    if(t) t.classList.remove('hidden');
+  }
+  // Update breadcrumb if map exists
+  const bc = document.getElementById('currentBreadcrumb');
+  if(bc){
+    const map = {documents:'Documents & Maker', assets:'Assets & Requisitions', schedule:'Event Calendar'};
+    if(map[id]) bc.textContent = map[id];
+  }
+};
+
+if(window.MTAuth && typeof window.MTAuth.onAuthStateChange === 'function'){
+  window.MTAuth.onAuthStateChange(syncLegacyDocumentTools);
+} else {
+  syncLegacyDocumentTools();
+}
+
+// Init notif badge on load
+document.addEventListener('DOMContentLoaded', ()=>{ renderNotifList(); });
+setTimeout(renderNotifList, 800);
+window.addEventListener('load', ()=>{
+  if(!window.MTAuth || typeof window.MTAuth.onAuthStateChange !== 'function') return;
+  let owner = null;
+  window.MTAuth.onAuthStateChange(state=>{
+    const user = state && state.user;
+    const next = user ? [user.id, user.role, user.status || ''].join(':') : null;
+    if(next !== owner) window.__mtNotifs = [];
+    owner = next;
+    renderNotifList();
+  });
+});
+</script>
+
+<script src="runtime-config.js"></script>
+<script src="config.js"></script>
+<script src="mt-auth.js?v=phase12-reports-1"></script>
+<script src="mt-data-service.js?v=phase12b"></script>
+<script src="mt-short-ids.js"></script>
+<script src="mt-oic-assigned-personnel.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="cloud.js?v=qa-startup-1"></script>
+<script src="mt-profile-records.js"></script>
+<script src="modules.js?v=hr-cleanup-1"></script>
+<script src="ojt-information.js?v=hr-cleanup-1"></script>
+<script src="manpower-ats.js?v=phase5-hr-access-1"></script>
+<script src="org-data.js"></script>
+<script src="thryveone-core.js?v=qa-startup-1"></script>
+<script src="mt-access-enhance.js?v=hr-account-actions-1"></script>
+<script src="mt-batch2.js?v=hr-cleanup-1"></script>
+<script src="theme-packs.js?v=ui-1"></script>
+<script src="mt-batch3.js?v=ui-3"></script>
+<script src="mt-batch4.js?v=qa-calendar-notifications-1"></script>
+<script src="mt-batch5.js?v=qa-startup-1"></script>
+<script src="mt-batch6.js?v=qa-calendar-notifications-1"></script>
+<script src="mt-batch8.js?v=hr-cleanup-1"></script>
+<script src="mt-final.js?v=hr-account-actions-1-documents-mount-1"></script>
+<script src="mt-ui-polish.js"></script>
+<script src="mt-ui-polish2.js"></script>
+<script src="mt-chat-delete.js"></script>
+<script src="mt-docs-in-requests.js"></script>
+<script src="mt-kill-preview.js"></script>
+<script src="mt-enhance-oct6.js?v=qa-calendar-notifications-1"></script>
+<script src="mt-fix-hr-profile.js?v=hr-cleanup-1"></script>
+<script src="mt-landing-lock.js"></script>
+<script src="mt-service-profile.js"></script>
+<script src="mt-ux-fix.js"></script>
+<script src="mt-dashboard.js"></script>
+<script src="mt-frontend-optimization.js?v=phase12-reports-1"></script>
+<script src="mt-event-calendar.js?v=1"></script>
+<script src="mt-contracts-documents.js?v=documents-mount-1"></script>
+<script src="mt-time-footprints.js?v=6"></script>
+<script src="mt-report-integrations.js?v=phase12b"></script>
+<script src="mt-finance-announcements.js?v=phase11-1"></script>
+<script src="mt-finance.js?v=2"></script>
+<script src="mt-access-control.js?v=qa-route-1"></script>
+<link rel="stylesheet" href="mt-unified-ui.css?v=ui-5">
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'self'">
+    <title>MThryve Data Bridge</title>
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+        <a class="brand" href="#/overview" aria-label="MThryve Data Bridge overview">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <span class="brand-copy"><strong>mthryve</strong><small>DATA BRIDGE</small></span>
+        </a>
+        <div class="sidebar-label">WORKSPACE</div>
+        <nav class="primary-nav">
+          <a class="nav-link" href="#/overview" data-route="overview"><span class="nav-icon" aria-hidden="true">⌂</span>Overview</a>
+          <a class="nav-link" href="#/sources" data-route="sources"><span class="nav-icon" aria-hidden="true">▤</span>Sources</a>
+          <a class="nav-link" href="#/mapping" data-route="mapping"><span class="nav-icon" aria-hidden="true">⇄</span>Module mapping</a>
+          <a class="nav-link" href="#/review" data-route="review"><span class="nav-icon" aria-hidden="true">✓</span>Review &amp; validation<span class="nav-count" id="reviewCount">0</span></a>
+          <a class="nav-link" href="#/history" data-route="history"><span class="nav-icon" aria-hidden="true">◷</span>Import history</a>
+        </nav>
+        <div class="sidebar-label sidebar-label-lower">PREFERENCES</div>
+        <nav class="primary-nav">
+          <a class="nav-link" href="#/settings" data-route="settings"><span class="nav-icon" aria-hidden="true">⚙</span>Settings</a>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <section class="environment-card" aria-label="Environment status">
+          <div class="environment-heading"><span class="environment-dot"></span>DEMO ENVIRONMENT</div>
+          <p>Sample data only. No live Google or MThryve services are connected.</p>
+        </section>
+        <div class="sidebar-footer"><span class="avatar">DB</span><span><strong>Demo workspace</strong><small>Local preview</small></span></div>
+      </aside>
+
+      <div class="mobile-backdrop" id="mobileBackdrop"></div>
+      <section class="main-shell">
+        <header class="topbar">
+          <button class="menu-button" id="menuButton" aria-label="Open navigation" aria-expanded="false">☰</button>
+          <div class="breadcrumbs"><span>Data Bridge</span><span class="breadcrumb-divider">/</span><strong id="pageBreadcrumb">Overview</strong></div>
+          <div class="topbar-right">
+            <span class="demo-pill"><span class="environment-dot"></span>DEMO MODE</span>
+            <span class="topbar-user"><span class="avatar avatar-small">DB</span><span>Demo operator</span></span>
+          </div>
+        </header>
+        <main class="page-content" id="pageContent" tabindex="-1"></main>
+        <footer class="app-footer">MThryve Data Bridge <span>·</span> Inbound migration workspace <span>·</span> Demo only</footer>
+      </section>
+    </div>
+    <dialog class="modal" id="sourceDialog" aria-labelledby="sourceDialogTitle">
+      <form id="sourceForm">
+        <div class="modal-heading"><div><p class="eyebrow">WORKSHEET CONFIGURATION</p><h2 id="sourceDialogTitle">Add source</h2><p class="muted">Each worksheet gets its own independent module assignment.</p></div><button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">×</button></div>
+        <input type="hidden" name="sourceId">
+        <div class="form-grid">
+          <label class="form-field full-width">Google account email <span class="field-note">Demo metadata only. No account is authenticated.</span><input name="accountEmail" type="email" placeholder="name@example.com" required></label>
+          <label class="form-field">Spreadsheet name<input name="spreadsheetName" placeholder="e.g. OJT Intake" required></label>
+          <label class="form-field">Spreadsheet URL or ID<input name="spreadsheetRef" placeholder="Paste a Sheets URL or ID" required></label>
+          <label class="form-field">Worksheet name<input name="worksheetName" placeholder="e.g. Incoming" required></label>
+          <label class="form-field">Target module<select name="moduleId" id="sourceModuleSelect" required></select></label>
+        </div>
+        <div class="notice notice-neutral"><span aria-hidden="true">i</span><span>Saving creates a local demo configuration only. It does not connect to Google Sheets.</span></div>
+        <div class="modal-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Save configuration</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="recordDialog" aria-labelledby="recordDialogTitle">
+      <form id="recordForm">
+        <div class="modal-heading"><div><p class="eyebrow">STAGED SOURCE ROW</p><h2 id="recordDialogTitle">Correct staged values</h2><p class="muted">Corrections are kept in this local demo, not in the source sheet.</p></div><button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">×</button></div>
+        <input type="hidden" name="recordId">
+        <div class="record-fields" id="recordFields"></div>
+        <div class="notice notice-warning"><span aria-hidden="true">!</span><span>Edits cannot resolve unverified target mappings. This module is not eligible for submission.</span></div>
+        <div class="modal-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit">Save correction</button></div>
+      </form>
+    </dialog>
+    <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

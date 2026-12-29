@@ -1,0 +1,8 @@
+{
+  "name": "mthryve-central-hub-frontend-demo",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check app.js && node --check mock-data.js && node --check server.js"
+  }
+}

@@ -1,0 +1,237 @@
+/* Shared MThryve palette; semantic error messages retain their red contrast. */
+html {
+  --page: #f4f8f5 !important;
+  --card: #fff !important;
+  --ink: #172a1e !important;
+  --mute: #52665a !important;
+  --line: #cbdcd0 !important;
+  --acc: #1a5f2a !important;
+  --acc2: #176035 !important;
+  --onacc: #fff !important;
+  --side: #0a2814 !important;
+  --side2: #164b2a !important;
+}
+
+html body #appContainer,
+html body #appContainer main,
+html body #appContainer .tab-content {
+  background: var(--page) !important;
+  color: var(--ink) !important;
+}
+html body #appContainer aside {
+  background: var(--side) !important;
+}
+html body #appContainer aside .text-thryve-500 {
+  color: #a7e4b7 !important;
+}
+html body #appContainer header {
+  background: var(--card) !important;
+}
+html body #appContainer button.bg-thryve-500,
+html body #appContainer button.bg-thryve-600,
+html body #appContainer .bg-emerald-800 {
+  background: var(--acc) !important;
+  color: var(--onacc) !important;
+}
+html body #appContainer :is(.bg-sky-50, .bg-blue-50, .bg-amber-50) {
+  background-color: #edf6ef !important;
+}
+html body #appContainer :is(.border-sky-200, .border-blue-200, .border-amber-200) {
+  border-color: #b9d8c0 !important;
+}
+html body #appContainer :is(.text-sky-900, .text-blue-900, .text-amber-900, .text-amber-800) {
+  color: #204f2e !important;
+}
+html body #appContainer .bg-amber-100 {
+  background-color: #e0f0e4 !important;
+}
+html body #appContainer table thead {
+  background-color: #eff5f0 !important;
+  color: #52665a !important;
+}
+html body #appContainer :is(input, select, textarea):focus-visible,
+html body #appContainer button:focus-visible {
+  outline: 2px solid #297544;
+  outline-offset: 2px;
+}
+
+/* Preserve the dark landing screen while replacing its gold accent. */
+html body #authContainer {
+  background-image: linear-gradient(145deg, #022c0e, #0d3d20, #051e0a) !important;
+  animation: none;
+}
+html body #authContainer .glass-dark {
+  border-color: #43835a !important;
+}
+html body #authContainer :is(.text-thryve-500, .text-thryve-400) {
+  color: #a7e4b7 !important;
+}
+html body #authContainer button.bg-gradient-to-r {
+  background: linear-gradient(135deg, #287e46, #4da76b) !important;
+  color: #fff !important;
+}
+html body #authContainer :is(input, select) {
+  background: #102e1b !important;
+  border-color: #4a8059 !important;
+  color: #fff !important;
+}
+html body #authContainer .text-slate-400 {
+  color: #b6d2be !important;
+}
+body:has(#authContainer:not(.hidden):not(.opacity-0)) #mtSuggestBox {
+  display: none;
+}
+
+/* A single brand theme replaces the competing palette selector. */
+#palSel { display: none !important; }
+
+#appContainer > aside {
+  width: 16rem;
+  min-width: 16rem;
+}
+#appContainer > aside > div:first-of-type {
+  min-height: 5.5rem;
+  padding-right: 2.5rem;
+}
+#appContainer > aside > div:first-of-type img {
+  flex: none;
+}
+#appContainer > aside > div:first-of-type > div > div {
+  min-width: 0;
+}
+#appContainer > aside > div:first-of-type .tracking-widest {
+  letter-spacing: .06em;
+  line-height: 1.35;
+}
+#workspaceName {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+#appContainer aside nav .nav-item {
+  min-height: 2.65rem;
+}
+#appContainer aside nav .nav-item i {
+  flex: 0 0 1.25rem;
+  color: #a7e4b7 !important;
+}
+#appContainer aside nav .nav-item[aria-current="page"] {
+  background: #28683b !important;
+  color: #fff !important;
+  box-shadow: inset 3px 0 #b8eac5;
+}
+#appContainer aside nav .nav-item:hover {
+  background: #215837 !important;
+  color: #fff !important;
+}
+#appContainer aside > div:last-child {
+  margin-top: auto;
+  flex: none;
+}
+#appContainer aside.mt-collapsed > div:first-of-type > div > div,
+#appContainer aside.mt-collapsed > div:nth-of-type(2),
+#appContainer aside.mt-collapsed > div:last-child > div > div:first-child {
+  display: none;
+}
+#appContainer aside.mt-collapsed > div:first-of-type {
+  padding: 3rem .5rem .75rem;
+  justify-content: center;
+}
+
+#appContainer > div {
+  min-width: 0;
+}
+#appContainer header {
+  min-height: 4.25rem;
+  gap: .75rem;
+}
+#appContainer header > div {
+  min-width: 0;
+}
+#appContainer header > div:first-of-type {
+  flex: 1 1 auto;
+}
+#appContainer header > div:first-of-type > div {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: .3rem .5rem;
+}
+#appContainer header > div:first-of-type > div > * {
+  margin: 0;
+}
+#appContainer header > div:last-of-type {
+  flex: 0 0 auto;
+  gap: .75rem;
+}
+#appContainer header > div:last-of-type > * {
+  margin: 0;
+}
+#currentBreadcrumb {
+  overflow-wrap: anywhere;
+}
+#notifPanel {
+  width: min(20rem, calc(100vw - 1.5rem));
+}
+#notifWrap .mt-nbadge {
+  display: none !important;
+}
+#tab-eprofile-content [data-mt-profile] h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  #appContainer header input[placeholder] {
+    width: 10rem;
+  }
+  @media (max-width: 1100px) {
+    #appContainer header .header-clock {
+      display: none;
+    }
+  }
+  @media (max-width: 900px) {
+    #appContainer header .header-search {
+      display: none;
+    }
+  }
+}
+@media (max-width: 768px) {
+  #appContainer > aside,
+  #appContainer > aside.mt-collapsed {
+    width: min(17rem, 85vw) !important;
+    min-width: 0 !important;
+    z-index: 80;
+  }
+  #appContainer #mtSideCollapse {
+    display: none;
+  }
+  #appContainer #mtMobileFab {
+    position: static;
+    flex: none;
+    display: inline-flex;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: .65rem;
+    box-shadow: none;
+    font-size: 1rem;
+    background: var(--acc);
+    color: #fff;
+  }
+  #appContainer header {
+    padding: .65rem .75rem;
+  }
+  #appContainer > div > main {
+    padding: 1rem;
+  }
+}
+@media (max-width: 479px) {
+  #appContainer header {
+    gap: .5rem;
+  }
+  #appContainer header > div:last-of-type {
+    gap: .35rem;
+  }
+  #tbar select {
+    max-width: 5.5rem;
+  }
+}

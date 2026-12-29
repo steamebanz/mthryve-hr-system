@@ -1,0 +1,28 @@
+textarea,
+.resize-none {
+  resize: none;
+}
+
+.mt-management-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 12px;
+}
+
+.mt-toast-bottom-right {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 10050;
+  max-width: 360px;
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #065f46;
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  font-size: 12px;
+  font-weight: 700;
+  transition: opacity 180ms ease;
+}
