@@ -131,7 +131,16 @@
     var editable = user.id === profileId;
     container.innerHTML = '<p class="text-xs text-slate-500" role="status">Loading personal details...</p>';
     try {
-      var result = await service().select('profile_details', {
+      var dataService = service();
+      var emailSyncWarning = '';
+      if (editable && typeof dataService.accountManagement === 'function') {
+        try {
+          await dataService.accountManagement({ action: 'sync-own-email' });
+        } catch (syncError) {
+          emailSyncWarning = feedback('Your authenticated email could not be synchronized with the profile record.', 'error');
+        }
+      }
+      var result = await dataService.select('profile_details', {
         columns: DETAIL_COLUMNS,
         filters: [{ column: 'profile_id', value: profileId }],
         maybeSingle: true
@@ -139,7 +148,7 @@
       if (!requestIsCurrent(container, request)) return;
       var details = result.data || null;
       var note = notice ? feedback(notice, 'success') : '';
-      container.innerHTML = note + (editable
+      container.innerHTML = emailSyncWarning + note + (editable
         ? (details ? detailsReadOnly(details) : '<p class="mb-2 text-xs text-slate-500">No personal details saved yet.</p>') +
           '<details data-profile-details-editor><summary class="mt-3 cursor-pointer text-xs font-bold text-thryve-800">Edit personal details</summary>' + detailsForm(details) + '</details>'
         : detailsReadOnly(details));
@@ -201,26 +210,7 @@
         var response;
         var savedFullName = values.full_name;
         var savedEmail = values.email;
-        if (savedFullName || savedEmail) {
-          var profileValues = {};
-          if (savedFullName) profileValues.full_name = savedFullName;
-          if (savedEmail) profileValues.email = savedEmail;
-          if (savedEmail && savedEmail !== String(user.email || '').trim()) {
-            if (!window.MTAuth || typeof window.MTAuth.updateEmail !== 'function') {
-              throw new Error('Email changes are unavailable in the authentication service.');
-            }
-            var emailResult = await window.MTAuth.updateEmail(savedEmail);
-            if (!emailResult || !emailResult.ok) {
-              throw new Error(emailResult && emailResult.error ? emailResult.error : 'The email address could not be changed.');
-            }
-          }
-          var profileResponse = await dataService.update('profiles', profileValues, {
-            filters: [{ column: 'id', value: profileId }],
-            returning: 'id,full_name,email',
-            maybeSingle: true
-          });
-          if (!profileResponse.data) throw new Error('The profile name or email could not be saved by the existing profiles service.');
-        }
+        var emailChanged = savedEmail !== String(user.email || '').trim();
         delete values.full_name;
         delete values.email;
         if (existing) {
@@ -239,17 +229,34 @@
         }
         if (!response.data) throw new Error('No personal detail record was returned after saving.');
         if (savedFullName) {
+          if (typeof dataService.accountManagement !== 'function') {
+            throw new Error('The secure profile update service is unavailable.');
+          }
+          await dataService.accountManagement({ action: 'update-own-profile', full_name: savedFullName });
           user.fullName = savedFullName;
           user.full_name = savedFullName;
           var profileHeader = container.closest('[data-mt-profile]') ? container.closest('[data-mt-profile]').querySelector('h2') : null;
           if (profileHeader) profileHeader.textContent = savedFullName;
           container.querySelectorAll('[data-profile-full-name]').forEach(function (field) { field.textContent = savedFullName; });
         }
-        if (savedEmail) {
-          user.email = savedEmail;
-          container.querySelectorAll('[data-profile-email]').forEach(function (field) { field.textContent = savedEmail; });
+        var emailPendingConfirmation = false;
+        if (emailChanged) {
+          if (!window.MTAuth || typeof window.MTAuth.updateEmail !== 'function') {
+            throw new Error('Email changes are unavailable in the authentication service.');
+          }
+          var emailResult = await window.MTAuth.updateEmail(savedEmail);
+          if (!emailResult || !emailResult.ok) {
+            throw new Error(emailResult && emailResult.error ? emailResult.error : 'The email address could not be changed.');
+          }
+          var emailSync = await dataService.accountManagement({ action: 'sync-own-email' });
+          var savedAuthEmail = emailSync && emailSync.profile && emailSync.profile.email || user.email;
+          emailPendingConfirmation = String(savedAuthEmail || '').trim().toLowerCase() !== savedEmail.toLowerCase();
+          user.email = savedAuthEmail;
+          container.querySelectorAll('[data-profile-email]').forEach(function (field) { field.textContent = savedAuthEmail; });
         }
-        await renderDetails(container, profileId, 'Personal details saved successfully.');
+        await renderDetails(container, profileId, emailPendingConfirmation
+          ? 'Personal details saved. Confirm the email change to synchronize the new address.'
+          : 'Personal details saved successfully.');
       } catch (error) {
         if (!requestIsCurrent(container, request)) return;
         var message = error && error.supabaseCode === '23505'

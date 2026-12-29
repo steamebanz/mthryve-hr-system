@@ -276,7 +276,7 @@
     return text;
   }
 
-  function mapProductionRecord(application, applicant, user, documentRows, historyRows) {
+  function mapProductionRecord(application, applicant, profile, user, documentRows, historyRows) {
     if (STATUSES.indexOf(application.status) < 0) {
       throw new Error('Application ' + application.id + ' has an unsupported status: ' + application.status);
     }
@@ -317,6 +317,15 @@
       };
     });
     var department = departments.find(function (item) { return item.id === application.department_id; });
+    var linkedProfile = application.profile_id ? profile : null;
+    var linkedFullName = linkedProfile && typeof linkedProfile.full_name === 'string' ? linkedProfile.full_name.trim() : '';
+    var ownFullName = user.id === application.profile_id ? String(user.fullName || user.full_name || '').trim() : '';
+    var fullName = application.profile_id ?
+      (linkedFullName || ownFullName || 'Profile unavailable') :
+      (applicant ? applicant.full_name || '' : user.fullName || user.full_name || '');
+    var email = application.profile_id ?
+      (linkedProfile && linkedProfile.email || (user.id === application.profile_id && user.email) || '') :
+      (applicant ? applicant.email || '' : user.email || '');
     return {
       id: application.id,
       applicationId: application.id,
@@ -325,8 +334,8 @@
       applicantId: application.applicant_id || '',
       departmentId: application.department_id || '',
       dateApplied: dateValue(application.application_date),
-      fullName: applicant ? applicant.full_name || '' : user.fullName || user.full_name || '',
-      email: applicant ? applicant.email || '' : user.email || '',
+      fullName: fullName,
+      email: email,
       address: details.address || '',
       applicantDetails: details,
       phone: applicant ? applicant.phone || '' : user.contact || '',
@@ -392,16 +401,22 @@
       if (!applicationIds.length) return {
         applications: applications,
         applicants: [],
+        profiles: [],
         documents: [],
         history: [],
         departments: loadedDepartments
       };
       var applicantIds = applications.map(function (item) { return item.applicant_id; }).filter(Boolean);
+      var profileIds = applications.map(function (item) { return item.profile_id; }).filter(Boolean);
       var followups = [
         intern ? Promise.resolve([]) : applicantIds.length ? selectRows('applicants', {
           columns: 'id,full_name,email,phone,details',
           filters: [{ column: 'id', operator: 'in', value: applicantIds }]
         }) : Promise.resolve([]),
+        intern || !profileIds.length ? Promise.resolve([]) : selectRows('profiles', {
+          columns: 'id,full_name,email',
+          filters: [{ column: 'id', operator: 'in', value: profileIds }]
+        }),
         selectRows('ojt_application_documents', {
           columns: 'id,application_id,document_name,status,review_note,reviewed_by,reviewed_at,created_at',
           filters: [{ column: 'application_id', operator: 'in', value: applicationIds }],
@@ -417,8 +432,9 @@
         return {
           applications: applications,
           applicants: results[0],
-          documents: results[1],
-          history: results[2],
+          profiles: results[1],
+          documents: results[2],
+          history: results[3],
           departments: loadedDepartments
         };
       });
@@ -427,6 +443,8 @@
       departments = loaded.departments;
       var applicantById = {};
       loaded.applicants.forEach(function (item) { applicantById[item.id] = item; });
+      var profileById = {};
+      loaded.profiles.forEach(function (item) { profileById[item.id] = item; });
       if (!intern && loaded.applications.some(function (item) { return item.applicant_id && !applicantById[item.applicant_id]; })) {
         throw new Error('Applicant details could not be loaded for one or more OJT applications.');
       }
@@ -439,6 +457,7 @@
         return mapProductionRecord(
           application,
           intern ? null : applicantById[application.applicant_id],
+          profileById[application.profile_id],
           user,
           loaded.documents,
           loaded.history
@@ -494,10 +513,27 @@
       if (sequence !== masterlistLoadSequence) return false;
       var current = currentUser();
       if (!current || current.id !== user.id) return false;
-      productionMasterlistRecords = rows.map(mapProductionMasterlistRecord);
-      masterlistDataState = { status: 'ready', message: '' };
-      render();
-      return true;
+      var profileIds = rows.map(function (item) { return item.profile_id; }).filter(Boolean);
+      var profilesRequest = profileIds.length ? selectRows('profiles', {
+        columns: 'id,full_name',
+        filters: [{ column: 'id', operator: 'in', value: profileIds }]
+      }) : Promise.resolve([]);
+      return profilesRequest.then(function (profiles) {
+        if (sequence !== masterlistLoadSequence) return false;
+        var profileById = {};
+        profiles.forEach(function (profile) { profileById[profile.id] = profile; });
+        productionMasterlistRecords = rows.map(function (item) {
+          var record = mapProductionMasterlistRecord(item);
+          if (!item.profile_id) return record;
+          var profile = profileById[item.profile_id];
+          return Object.assign({}, record, {
+            name: profile && typeof profile.full_name === 'string' && profile.full_name.trim() || 'Profile unavailable'
+          });
+        });
+        masterlistDataState = { status: 'ready', message: '' };
+        render();
+        return true;
+      });
     }).catch(function (error) {
       if (sequence !== masterlistLoadSequence) return false;
       productionMasterlistRecords = [];

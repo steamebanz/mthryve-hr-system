@@ -128,7 +128,7 @@ test('Management Masterlist renders stored IDs first, with a fallback for null a
     { id: 'master-2', intern_id: null, name: 'Bob', status: 'For Start', profile_id: 'profile-2' },
     { id: 'master-3', intern_id: '', name: 'Cara', status: 'Completed' },
     { id: 'master-4', intern_id: 'IT099', name: 'Pending Person', status: 'Pending' }
-  ] };
+  ], profiles: [{ id: 'profile-2', full_name: 'Bob' }] };
   const page = createPage({ user: { id: 'manager-1', role: 'management' }, rows });
   await page.settle();
   page.selectSection('masterlist');
@@ -146,6 +146,37 @@ test('Management Masterlist renders stored IDs first, with a fallback for null a
   const queries = page.calls.filter(call => call.table === 'ojt_masterlist');
   assert.equal(queries.length, 1);
   assert.match(queries[0].options.columns, /\bintern_id\b/);
+});
+
+test('linked OJT application and Masterlist names refresh by profile ID', async () => {
+  const rows = {
+    ojt_applications: [{
+      id: 'app-linked', profile_id: 'profile-1', applicant_id: 'applicant-1',
+      application_reference: 'APP-1', status: 'Active', application_date: '2026-01-01',
+      required_hours: 480, school: 'School A', course: 'Course A'
+    }],
+    applicants: [{ id: 'applicant-1', full_name: 'Stale Applicant Name', email: 'stale@example.test' }],
+    profiles: [{ id: 'profile-1', full_name: 'Current Profile Name', email: 'current@example.test' }],
+    ojt_application_documents: [],
+    ojt_application_history: [],
+    ojt_masterlist: [{ id: 'master-1', profile_id: 'profile-1', name: 'Stale Masterlist Name', status: 'Active' }]
+  };
+  const page = createPage({ user: { id: 'manager-1', role: 'management' }, rows });
+  await page.settle();
+  assert.match(page.host.innerHTML, /Current Profile Name/);
+  assert.match(page.host.innerHTML, /current@example\.test/);
+  assert.doesNotMatch(page.host.innerHTML, /Stale Applicant Name/);
+  assert.doesNotMatch(page.host.innerHTML, /stale@example\.test/);
+  const applicationProfileQuery = page.calls.find(call =>
+    call.table === 'profiles' && call.options.columns === 'id,full_name,email');
+  assert.deepEqual(JSON.parse(JSON.stringify(applicationProfileQuery.options.filters)), [
+    { column: 'id', operator: 'in', value: ['profile-1'] }
+  ]);
+
+  page.selectSection('masterlist');
+  await page.settle();
+  assert.deepEqual(tableRows(page.host.innerHTML)[0].slice(0, 2), ['—', 'Current Profile Name']);
+  assert.doesNotMatch(page.host.innerHTML, /Stale Masterlist Name/);
 });
 
 test('Revisiting Masterlist reloads newly synchronized Active records through the existing query', async () => {

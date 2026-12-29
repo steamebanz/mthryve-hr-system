@@ -8,6 +8,8 @@ const appSource = fs.readFileSync(path.join(root, 'frontend only', 'app.js'), 'u
 const modulesSource = fs.readFileSync(path.join(root, 'modules.js'), 'utf8');
 const entrySource = fs.readFileSync(path.join(root, 'frontend-only', 'index.html'), 'utf8');
 const productionStyles = fs.readFileSync(path.join(root, 'frontend only', 'styles.css'), 'utf8');
+const personnelSource = fs.readFileSync(path.join(root, 'mt-personnel-management.js'), 'utf8');
+const authSource = fs.readFileSync(path.join(root, 'mt-auth.js'), 'utf8');
 
 test('Management navigation renders Account Management inside the production app', () => {
   assert.match(appSource, /const management = \[\s*\["hr","HR & Admin","♙"\],\s*\["account-management","Account Management","♙"\]/);
@@ -40,4 +42,32 @@ test('Account Management renderer is Management-only and reuses the existing ope
 test('HR & Admin continues to retain the Personnel Management page route', () => {
   assert.match(appSource, /const renderers = \{[\s\S]*?hr:hrAdmin/);
   assert.match(appSource, /if \(state\.role === "hr_admin" \|\| state\.role === "management"\) return hrAdminPersonnel\(\)/);
+});
+
+test('production routes load the persistent Profile and role-scoped Personnel Management renderer', () => {
+  assert.match(entrySource, /<script src="\.\.\/mt-profile-records\.js"><\/script>/);
+  assert.match(entrySource, /<script src="\.\.\/mt-personnel-management\.js"><\/script>/);
+  assert.match(appSource, /if \(productionMode\) \{\s*const user = window\.MTAuth && window\.MTAuth\.getUser\(\);[\s\S]*?renderDetails\(details, user\.id\)/);
+  assert.match(appSource, /production-personnel-management[\s\S]*?MTPersonnelManagement\.render\(mount\)/);
+  assert.match(appSource, /production-hr-intern-personnel[\s\S]*?MTPersonnelManagement\.render\(mount\)/);
+  assert.match(appSource, /production-manpower-personnel[\s\S]*?MTPersonnelManagement\.render\(mount\)/);
+  assert.match(personnelSource, /action:\s*'update-personnel-profile'/);
+  assert.match(personnelSource, /function canEdit\(user, profile\)/);
+  assert.match(appSource, /MTDataService\.select\("personnel"[\s\S]*?profile_id[\s\S]*?details\.full_name/);
+  assert.match(authSource, /var fullName = profile\.full_name \|\| profile\.fullName \|\| '';/);
+  assert.doesNotMatch(authSource, /var fullName = profile\.full_name \|\| profile\.fullName \|\| authUser\.email/);
+});
+
+test('Create actions have high-contrast normal, hover, focus, disabled, and responsive styles', () => {
+  assert.match(modulesSource, /id="createAccountButton" class="'\+BT\+' create-action"/);
+  assert.match(modulesSource, /type="submit" class="\$\{BT\} create-action">Create account/);
+  assert.match(appSource, /id="hr-admin-add-applicant">Add Applicant/);
+  assert.match(appSource, /class="primary create-action">Create Applicant/);
+  assert.match(productionStyles, /button\.create-action \{[^}]*background:var\(--green-800\);[^}]*color:#fff;/);
+  assert.match(productionStyles, /button\.create-action:hover:not\(:disabled\)/);
+  assert.match(productionStyles, /button\.create-action:focus-visible \{[^}]*outline:3px solid/);
+  assert.match(productionStyles, /button\.create-action:disabled \{[^}]*background:#53645b;[^}]*color:#fff;[^}]*opacity:1/);
+  assert.match(productionStyles, /button\.create-action \{[^}]*min-height:40px/);
+  assert.match(productionStyles, /\.modal \{[^}]*max-height:86vh;[^}]*max-height:min\(86vh,calc\(100dvh - 24px\)\);[^}]*overflow:auto;/);
+  assert.match(productionStyles, /\.modal-actions \{[^}]*flex-wrap:wrap/);
 });

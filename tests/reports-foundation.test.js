@@ -211,6 +211,19 @@ test('all report categories read verified live sources and surface actual record
   assert.doesNotMatch(indexSource, /<script src="mt-unified-reports\.js/);
 });
 
+test('OJT report refreshes linked names from profiles by profile ID', async () => {
+  const page = createPage();
+  page.rows.ojt_masterlist[0].name = 'Stale OJT Name';
+  page.rows.profiles[0].full_name = 'Current Profile Name';
+  await page.open();
+  await page.category('ojt');
+  assert.match(page.el('mriReportPreview').innerHTML, /Current Profile Name/);
+  assert.doesNotMatch(page.el('mriReportPreview').innerHTML, /Stale OJT Name/);
+  const profileQuery = page.calls.find(call => call.table === 'profiles' &&
+    call.query.filters && call.query.filters[0].value.includes('person'));
+  assert.equal(profileQuery.query.filters[0].column, 'id');
+});
+
 test('CSV export uses the active category and filters and neutralizes spreadsheet formulas', async () => {
   const page = createPage();
   page.rows.certificate_records = [

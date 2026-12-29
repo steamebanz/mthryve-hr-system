@@ -333,6 +333,30 @@ test('session changes clear previously loaded attendance', async () => {
   assert.doesNotMatch(page.button('mtAttRows').innerHTML, /other/);
 });
 
+test('attendance, OJT hours, and reports use current profile names through stable IDs', async () => {
+  const page = createPage('management', {
+    attendance: [{ id: 'att-1', user_id: 'profile-1', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null }],
+    ojt: [{ id: 'ojt-1', profile_id: 'profile-1', name: 'Stale OJT Name', status: 'Active', required_hours: 200, rendering_hours: 50 }],
+    profiles: [{ id: 'profile-1', full_name: 'Current Profile Name' }]
+  });
+  await page.open();
+  assert.match(page.button('mtAttRows').innerHTML, /Current Profile Name/);
+  page.section('hours');
+  assert.match(page.button('mtHoursRows').innerHTML, /Current Profile Name/);
+  assert.doesNotMatch(page.button('mtHoursRows').innerHTML, /Stale OJT Name/);
+  const profileQuery = page.calls.find(call => call.table === 'profiles');
+  assert.deepEqual(JSON.parse(JSON.stringify(profileQuery.query.filters)), [
+    { column: 'id', operator: 'in', value: ['profile-1'] }
+  ]);
+
+  const reportPage = createPage('intern', {
+    reports: [report('linked-report', 'user-1', 'SOD')],
+    profiles: [{ id: 'user-1', full_name: 'Latest Intern Name' }]
+  });
+  await openReports(reportPage);
+  assert.match(reportPage.button('mtReportRows').innerHTML, /Latest Intern Name/);
+});
+
 test('pagination includes older open sessions before enabling Time In', async () => {
   const rows = Array.from({ length: 500 }, (_, i) => ({
     id: 'closed-' + i, user_id: 'user-1', attendance_date: '2021-01-01',

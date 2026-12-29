@@ -963,3 +963,91 @@ test('profile update reports reconciliation when email compensation fails', asyn
     restore();
   }
 });
+
+test('self-service profile updates require an active user with a supported role', async () => {
+  let profilePatchCount = 0;
+  const restore = createHarness(
+    { id: 'manager-1', role: 'unsupported_role', status: 'active' },
+    (url, method) => {
+      if (url.includes('/rest/v1/profiles') && method === 'PATCH') profilePatchCount++;
+      return jsonResponse(200, []);
+    }
+  );
+  try {
+    const result = await handler(event({ action: 'update-own-profile', full_name: 'Changed Name' }));
+    assert.equal(result.statusCode, 403);
+    assert.equal(profilePatchCount, 0);
+  } finally {
+    restore();
+  }
+});
+
+test('personnel profile updates restrict HR Admin fields and preserve assignment values', async () => {
+  let profilePatch = null;
+  const restore = createHarness(
+    { id: 'manager-1', role: 'hr_admin', status: 'active' },
+    (url, method, options) => {
+      if (url.includes('/rest/v1/profiles') && url.includes('id=eq.person-1') && method === 'GET') {
+        return jsonResponse(200, [{ id: 'person-1', role: 'intern' }]);
+      }
+      if (url.includes('/rest/v1/departments') && url.includes('id=eq.dept-2')) {
+        return jsonResponse(200, [{ id: 'dept-2' }]);
+      }
+      if (url.includes('/rest/v1/profiles') && url.includes('id=eq.person-1') && method === 'PATCH') {
+        profilePatch = JSON.parse(options.body);
+        return jsonResponse(200, [{ id: 'person-1', ...profilePatch }]);
+      }
+      return jsonResponse(404, { message: 'Unexpected mocked route' });
+    }
+  );
+  try {
+    const privilegeChange = await handler(event({
+      action: 'update-personnel-profile',
+      target_profile_id: 'person-1',
+      full_name: 'New Name',
+      role: 'management'
+    }));
+    assert.equal(privilegeChange.statusCode, 403);
+    assert.equal(profilePatch, null);
+
+    const updated = await handler(event({
+      action: 'update-personnel-profile',
+      target_profile_id: 'person-1',
+      full_name: 'New Name',
+      department_id: 'dept-2',
+      position: 'Analyst'
+    }));
+    assert.equal(updated.statusCode, 200);
+    assert.deepEqual(profilePatch, {
+      full_name: 'New Name',
+      department_id: 'dept-2',
+      position: 'Analyst'
+    });
+  } finally {
+    restore();
+  }
+});
+
+test('HR Intern cannot use the personnel update operation', async () => {
+  let targetLookups = 0;
+  const restore = createHarness(
+    { id: 'manager-1', role: 'hr_intern', status: 'active' },
+    (url, method) => {
+      if (url.includes('/rest/v1/profiles') && url.includes('id=eq.person-1') && method === 'GET') {
+        targetLookups++;
+      }
+      return jsonResponse(200, []);
+    }
+  );
+  try {
+    const result = await handler(event({
+      action: 'update-personnel-profile',
+      target_profile_id: 'person-1',
+      full_name: 'New Name'
+    }));
+    assert.equal(result.statusCode, 403);
+    assert.equal(targetLookups, 0);
+  } finally {
+    restore();
+  }
+});

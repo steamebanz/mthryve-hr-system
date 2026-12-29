@@ -36,7 +36,7 @@ function namedProfiles(rows,key,current){
  var ids=Array.from(new Set(rows.map(function(row){return row[key];}).filter(Boolean))),requests=[];
  for(var i=0;i<ids.length;i+=100)requests.push(readPages('profiles',{columns:'id,full_name',filters:[{column:'id',operator:'in',value:ids.slice(i,i+100)}],order:{column:'id'}},current));
  return Promise.all(requests).then(function(parts){
-  var names={};parts.forEach(function(part){part.forEach(function(profile){names[profile.id]=profile.full_name;});});return names;
+  var names={};parts.forEach(function(part){part.forEach(function(profile){var name=typeof profile.full_name==='string'?profile.full_name.trim():'';if(name)names[profile.id]=name;});});return names;
  });
 }
 function day(value){return value?String(value).slice(0,10):'';}
@@ -74,14 +74,15 @@ function loadCategory(id,current){
   return namedProfiles(rows,'user_id',current).then(function(names){return rows.map(function(row){return {name:names[row.user_id]||'Profile unavailable',date:row.attendance_date,timeIn:row.time_in,timeOut:row.time_out,hours:row.rendered_hours,status:row.time_out?'Timed Out':'Timed In'};});});
  });
  if(id==='ojt')return readPages('ojt_masterlist',{columns:'id,profile_id,name,status,required_hours,rendering_hours',order:byId.order},current).then(function(rows){
-  return rows.map(function(row){
+  return namedProfiles(rows,'profile_id',current).then(function(names){return rows.map(function(row){
    var rendered=row.rendering_hours,required=row.required_hours;
    var validRendered=rendered!=null&&rendered!==''&&Number.isFinite(Number(rendered))&&Number(rendered)>=0;
    var validRequired=required!=null&&required!==''&&Number.isFinite(Number(required))&&Number(required)>=0;
-   return {name:row.name,status:row.status,required:required,rendered:rendered,
+   var name=row.profile_id?names[row.profile_id]||'Profile unavailable':row.name;
+   return {name:name,status:row.status,required:required,rendered:rendered,
     remaining:validRendered&&validRequired?Math.max(Number(required)-Number(rendered),0).toFixed(2):null,
     progress:validRendered&&validRequired&&Number(required)>0?Math.min(Number(rendered)/Number(required)*100,100).toFixed(1)+'%':null};
-  });
+  });});
  });
  if(id==='recruitment')return Promise.all([
   readPages('ats_applications',{columns:'id,applicant_id,requisition_id,stage,created_at',order:{column:'id'}},current),

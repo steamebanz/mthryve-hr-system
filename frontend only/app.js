@@ -514,6 +514,33 @@
   }
 
   function profile() {
+    if (productionMode) {
+      const user = window.MTAuth && window.MTAuth.getUser();
+      if (!user || user.status !== "active") {
+        return header("My Profile", "Personal information") +
+          '<div class="card card-pad" role="alert">An active authenticated account is required to view your profile.</div>';
+      }
+      return header("My Profile", "Your saved personal and account information") +
+        '<div class="card profile-header"><div class="avatar" data-profile-avatar>' +
+        esc((String(user.fullName || "").match(/[A-Z]/g) || ["M"]).slice(0,2).join("")) +
+        '</div><div class="profile-info"><h2 data-profile-full-name>' + esc(user.fullName || "Name unavailable") + '</h2><p>' +
+        esc(roleNames[user.role] || user.role) + '</p><div>' + badge(user.status) + '</div></div></div>' +
+        '<div class="card card-pad"><div class="field-grid">' +
+        '<label class="field">Full Name<span data-profile-full-name>' + esc(user.fullName || "Name unavailable") + '</span></label>' +
+        '<label class="field">Email Address<span>' + esc(user.email || "—") + '</span></label>' +
+        '<label class="field">Assigned Role<span>' + esc(roleNames[user.role] || user.role) + '</span></label>' +
+        '<label class="field">Department<span>' + esc(user.department || "—") + '</span></label>' +
+        '<label class="field">Position<span>' + esc(user.position || "—") + '</span></label>' +
+        '<label class="field">Account Status<span>' + badge(user.status) + '</span></label></div>' +
+        '<p id="production-profile-name-feedback" class="muted" role="status" aria-live="polite"></p></div>' +
+        '<div class="card card-pad"><h2>Personal Details</h2><div id="personal-profile-details">' +
+        '<p class="muted" role="status">Loading personal details...</p></div></div>' +
+        '<div class="card card-pad"><h2>Change Password</h2><form id="production-password-form" class="grid-2">' +
+        '<label class="field">New password<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>' +
+        '<label class="field">Confirm new password<input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></label>' +
+        '<div class="sm:col-span-2"><p id="production-password-feedback" role="status" aria-live="polite"></p>' +
+        '<button type="submit" class="primary create-action">Update Password</button></div></form></div>';
+    }
     if (state.role === "contractor" || state.role === "oic") {
       const contractorProfile = header("My Profile", "Your personal information") +
         '<div class="soft-card profile-header"><div class="avatar">' +
@@ -1701,6 +1728,15 @@
     for (const row of state.data.footprints) if (row.user === oldName) row.user = newName;
   }
   function hrAdminPersonnel() {
+    if (productionMode) {
+      setTimeout(() => {
+        const mount = $("production-personnel-management");
+        if (mount && window.MTPersonnelManagement) window.MTPersonnelManagement.render(mount);
+        else if (mount) mount.innerHTML = '<p class="danger-text" role="alert">Personnel Management is unavailable because its data service did not load.</p>';
+      });
+      return header("Personnel Management", "View authorized personnel records and update permitted personal assignments") +
+        '<div id="production-personnel-management" class="card card-pad"><p class="muted" role="status">Loading personnel...</p></div>';
+    }
     const query = state.hrAdminPersonnelSearch.trim().toLowerCase();
     const status = state.hrAdminPersonnelStatus;
     const people = state.data.employees.filter((row) =>
@@ -1786,6 +1822,16 @@
     };
   }
   function hrInternAdmin() {
+    if (productionMode) {
+      setTimeout(() => {
+        const mount = $("production-hr-intern-personnel");
+        if (mount && window.MTPersonnelManagement) window.MTPersonnelManagement.render(mount);
+        else if (mount) mount.innerHTML = '<p class="danger-text" role="alert">Personnel records are unavailable because the data service did not load.</p>';
+      });
+      return header("HR & Admin", "Limited, read-only personnel access") +
+        '<p class="muted">Personnel information is view-only in the HR Intern workspace.</p>' +
+        '<div id="production-hr-intern-personnel" class="card card-pad"><p class="muted" role="status">Loading authorized personnel...</p></div>';
+    }
     setTimeout(() => {
       document.querySelectorAll("[data-hr-account-view]").forEach((button) => {
         button.onclick = () => viewHrInternAccount(button.dataset.hrAccountView);
@@ -1845,6 +1891,20 @@
   function hrAdminManpower() {
     const tabs = ["Personnel","Requisitions","ATS","Assignments"];
     if (!tabs.includes(state.hrAdminManpowerTab)) state.hrAdminManpowerTab = "Personnel";
+    if (productionMode && state.hrAdminManpowerTab === "Personnel") {
+      setTimeout(() => {
+        document.querySelectorAll("[data-hr-admin-manpower-tab]").forEach((button) => {
+          button.onclick = () => { state.hrAdminManpowerTab = button.dataset.hrAdminManpowerTab; render(); };
+        });
+        const mount = $("production-manpower-personnel");
+        if (mount && window.MTPersonnelManagement) window.MTPersonnelManagement.render(mount);
+        else if (mount) mount.innerHTML = '<p class="danger-text" role="alert">Personnel records are unavailable because the data service did not load.</p>';
+      });
+      return header("Personnel & ATS", "Personnel, requisition capacity, applicant stages, and assignments") +
+        '<div class="tabs">' + tabs.map((tab) => '<button class="tab ' + (state.hrAdminManpowerTab === tab ? "active" : "") +
+          '" data-hr-admin-manpower-tab="' + esc(tab) + '">' + esc(tab) + '</button>').join("") + '</div>' +
+        '<div id="production-manpower-personnel" class="card card-pad"><p class="muted" role="status">Loading personnel...</p></div>';
+    }
     const query = state.hrAdminManpowerSearch.trim().toLowerCase();
     let columns = [];
     let rows = [];
@@ -1913,7 +1973,7 @@
     });
     const action = state.hrAdminManpowerTab === "Requisitions"
       ? '<button class="primary" id="hr-admin-add-requisition">Add Requisition</button>'
-      : state.hrAdminManpowerTab === "ATS" ? '<button class="primary" id="hr-admin-add-applicant">Add Applicant</button>' : "";
+      : state.hrAdminManpowerTab === "ATS" ? '<button class="primary create-action" id="hr-admin-add-applicant">Add Applicant</button>' : "";
     return header("Personnel & ATS", "Personnel, requisition capacity, applicant stages, and assignments", action) +
       '<div class="tabs">' + tabs.map((tab) => '<button class="tab ' + (state.hrAdminManpowerTab === tab ? "active" : "") +
         '" data-hr-admin-manpower-tab="' + esc(tab) + '">' + esc(tab) + '</button>').join("") + '</div>' +
@@ -2007,7 +2067,7 @@
       '<label class="field">Full Name<input name="name" required></label><label class="field">Email<input name="email" type="email"></label>' +
       '<label class="field">Phone<input name="phone"></label><label class="field">Position<input name="position" required></label>' +
       '<label class="field">Department<input name="department" required></label></div>' +
-      '<div class="modal-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" class="primary">Create Applicant</button></div></form>');
+      '<div class="modal-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" class="primary create-action">Create Applicant</button></div></form>');
     document.querySelector("[data-close-modal]").onclick = closeModal;
     $("hr-admin-applicant-form").onsubmit = (event) => {
       event.preventDefault();
@@ -2984,6 +3044,81 @@
       return;
     }
     $("page-root").innerHTML = renderer();
+    if (productionMode && state.page === "profile") {
+      const user = window.MTAuth && window.MTAuth.getUser();
+      const details = $("personal-profile-details");
+      if (user && details && window.MTProfileRecords) {
+        window.MTProfileRecords.renderDetails(details, user.id);
+      } else if (details) {
+        details.innerHTML = '<p class="danger-text" role="alert">Personal details are unavailable because the profile service did not load.</p>';
+      }
+      if (user && !String(user.fullName || user.full_name || "").trim()) {
+        const nameFeedback = $("production-profile-name-feedback");
+        const reportNameError = () => {
+          if (state.page !== "profile" || !window.MTAuth || !window.MTAuth.getUser() ||
+              window.MTAuth.getUser().id !== user.id) return;
+          if (nameFeedback) {
+            nameFeedback.className = "danger-text";
+            nameFeedback.textContent = "The linked personnel name could not be loaded.";
+          }
+        };
+        if (!window.MTDataService || typeof window.MTDataService.select !== "function") {
+          reportNameError();
+        } else {
+          window.MTDataService.select("personnel", {
+            columns: "profile_id,details",
+            filters: [{ column: "profile_id", value: user.id }]
+          }).then((result) => {
+            const activeUser = window.MTAuth && window.MTAuth.getUser();
+            if (state.page !== "profile" || !activeUser || activeUser.id !== user.id) return;
+            if (!result || !Array.isArray(result.data)) throw new Error("Unexpected personnel name response.");
+            const names = new Set(result.data.map((row) =>
+              row && row.details && typeof row.details.full_name === "string" ? row.details.full_name.trim() : ""
+            ).filter(Boolean));
+            if (names.size !== 1) {
+              if (nameFeedback) nameFeedback.textContent = "No unambiguous linked personnel name is available.";
+              return;
+            }
+            const fullName = Array.from(names)[0];
+            user.fullName = fullName;
+            user.full_name = fullName;
+            document.querySelectorAll("[data-profile-full-name]").forEach((field) => field.textContent = fullName);
+            const avatar = document.querySelector("[data-profile-avatar]");
+            if (avatar) avatar.textContent = (fullName.match(/[A-Z]/g) || ["M"]).slice(0,2).join("");
+          }).catch(reportNameError);
+        }
+      }
+      const passwordForm = $("production-password-form");
+      if (passwordForm) passwordForm.onsubmit = async (event) => {
+        event.preventDefault();
+        const password = passwordForm.elements.password.value;
+        const confirmation = passwordForm.elements.confirm_password.value;
+        const feedback = $("production-password-feedback");
+        const submit = passwordForm.querySelector('button[type="submit"]');
+        if (password.length < 8 || password !== confirmation) {
+          feedback.className = "danger-text";
+          feedback.textContent = password.length < 8
+            ? "Password must contain at least 8 characters."
+            : "The passwords do not match.";
+          return;
+        }
+        submit.disabled = true;
+        feedback.className = "muted";
+        feedback.textContent = "Updating password...";
+        try {
+          const result = await window.MTAuth.changePassword(password);
+          if (!result || !result.ok) throw new Error(result && result.error || "Password could not be changed.");
+          passwordForm.reset();
+          feedback.className = "success-text";
+          feedback.textContent = "Password changed successfully.";
+        } catch (error) {
+          feedback.className = "danger-text";
+          feedback.textContent = error && error.message || "Password could not be changed. Please try again.";
+        } finally {
+          submit.disabled = false;
+        }
+      };
+    }
     document.querySelectorAll("[data-go-page]").forEach((button) => button.onclick = () => {
       state.page = button.dataset.goPage;
       render();

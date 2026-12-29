@@ -44,6 +44,29 @@ button { cursor:pointer; }
 .primary { background:var(--green-800); color:#fff; }
 .secondary { background:#fff; color:var(--ink); border:1px solid var(--line); }
 .danger-button { background:#fff; color:var(--danger); border:1px solid #efc2bc; }
+button.create-action {
+  border:1px solid var(--green-800);
+  background:var(--green-800);
+  color:#fff;
+  font-weight:750;
+  min-height:40px;
+}
+button.create-action:hover:not(:disabled) {
+  border-color:var(--green-900);
+  background:var(--green-900);
+  color:#fff;
+}
+button.create-action:focus-visible {
+  outline:3px solid var(--green-600);
+  outline-offset:2px;
+}
+button.create-action:disabled {
+  cursor:not-allowed;
+  border-color:#53645b;
+  background:#53645b;
+  color:#fff;
+  opacity:1;
+}
 .icon-button { border:1px solid var(--line); background:#fff; border-radius:8px; height:36px; width:36px; }
 .card { background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); }
 .soft-card { background:#fff; border:0; border-radius:14px; }
@@ -177,11 +200,11 @@ td { font-size12px; padding11px 10px; border-bottom:1px solid #edf1ef; vertical-
 .field input,.field select,.field textarea { width:100%; resize: none; }
 .field textarea { min-height:84px; }
 .modal-backdrop { position:fixed; inset:0; background:rgba(9,31,21,.42); z-index:50; display:flex; align-items:center; justify-content:center; padding:20px; }
-.modal { width:min(680px,100%); max-height:86vh; overflow:auto; background:#fff; border-radius:14px; box-shadow:0 30px 80px rgba(0,0,0,.22); }
+.modal { width:min(680px,100%); max-height:86vh; max-height:min(86vh,calc(100dvh - 24px)); overflow:auto; background:#fff; border-radius:14px; box-shadow:0 30px 80px rgba(0,0,0,.22); }
 .modal-head { display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1px solid var(--line); padding:16px 18px; }
 .modal-head h2 { margin:0; font-size:16px; }
 .modal-body { padding:18px; }
-.modal-actions { display:flex; justify-content:flex-end; gap:8px; padding-top:14px; }
+.modal-actions { display:flex; justify-content:flex-end; gap:8px; padding-top:14px; flex-wrap:wrap; }
 .empty { padding:32px; text-align:center; color:var(--muted); border:1px dashed var(--line); border-radius:12px; }
 .toast { position:fixed; right:20px; bottom:20px; z-index:100; background:var(--green-900); color:#fff; border-radius:10px; padding:12px 14px; box-shadow:0 12px 36px rgba(0,0,0,.18); animation:toast-in .18s ease-out; }
 @keyframes toast-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }

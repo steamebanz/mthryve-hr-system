@@ -205,7 +205,7 @@
 
     function publicProfile(profile, authUser) {
       var department = profile.departments && profile.departments.name || '';
-      var fullName = profile.full_name || profile.fullName || authUser.email || '';
+      var fullName = profile.full_name || profile.fullName || '';
       return {
         id: profile.id,
         username: authUser.email || profile.email || '',

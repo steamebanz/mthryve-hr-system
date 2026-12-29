@@ -1,8 +1,9 @@
 (function(){
 'use strict';
 var section='time';
-var live={attendance:[],ojt:[],attendanceStatus:'idle',ojtStatus:'idle',attendanceError:'',ojtError:'',feedback:'',pending:false};
+var live={attendance:[],ojt:[],profileNames:{},profileNamesError:'',attendanceStatus:'idle',ojtStatus:'idle',attendanceError:'',ojtError:'',feedback:'',pending:false};
 var loadSequence=0, sessionKey='', sessionVersion=0;
+var profileNameSequence=0,profileNameRequests={};
 var reports={rows:[],status:'idle',error:'',feedback:'',pending:false};
 var reportLoadSequence=0;
 var footprints={rows:[],names:{},status:'idle',error:'',page:0,pageSize:50,total:0,diagnostics:[]},footprintLoadSequence=0;
@@ -38,9 +39,27 @@ function readPages(table,options){
  }
  return next();
 }
+function refreshProfileNames(ids,isCurrent){
+ ids=Array.from(new Set(ids.filter(Boolean)));
+ if(!ids.length)return Promise.resolve();
+ var request=++profileNameSequence;
+ live.profileNamesError='';
+ ids.forEach(function(id){profileNameRequests[id]=request;delete live.profileNames[id];});
+ return readPages('profiles',{columns:'id,full_name',filters:[{column:'id',operator:'in',value:ids}]}).then(function(rows){
+  if(!isCurrent())return;
+  rows.forEach(function(profile){
+   var name=typeof profile.full_name==='string'?profile.full_name.trim():'';
+   if(profileNameRequests[profile.id]===request&&name)live.profileNames[profile.id]=name;
+  });
+ },function(error){
+  if(!isCurrent())return;
+  if(ids.some(function(id){return profileNameRequests[id]===request;}))live.profileNamesError=error.message||'Profile names could not be refreshed.';
+  console.error('[Time Tracking] Unable to refresh linked profile names:',error);
+ });
+}
 function refreshLive(){
  var u=currentUser(),key=identity(u),sequence=++loadSequence;
- live.attendance=[];live.ojt=[];live.attendanceError='';live.ojtError='';
+ live.attendance=[];live.ojt=[];live.profileNames={};live.profileNamesError='';live.attendanceError='';live.ojtError='';
  if(!u||!u.id||u.status!=='active'){
   live.attendanceStatus='error';live.attendanceError='An active authenticated account is required.';
   live.ojtStatus='error';live.ojtError=live.attendanceError;if(section==='time'||section==='hours')render();return Promise.resolve();
@@ -70,7 +89,14 @@ function refreshLive(){
  },function(error){
   if(current()){live.ojtStatus='error';live.ojtError=error.message||'OJT progress could not be loaded.';if(section==='time'||section==='hours'||section==='reminders')render();}
  }):Promise.resolve();
- return Promise.all([attendance,ojt]);
+ return Promise.all([attendance,ojt]).then(function(){
+  if(!current())return;
+  var ids=live.attendance.map(function(row){return row.user_id;})
+   .concat(live.ojt.map(function(row){return row.profile_id;}));
+  return refreshProfileNames(ids,current);
+ }).then(function(){
+  if(current()&&(section==='time'||section==='hours'||section==='reminders'))render();
+ });
 }
 function clockAction(kind){
  var u=currentUser();
@@ -128,9 +154,10 @@ function table(headers,rows){return rows.length?' <div class="overflow-x-auto"><
 function renderSection(){var h=document.getElementById('mtTfSection');if(!h)return;if(section==='time')renderLiveTime(h);else if(section==='hours')renderLiveHours(h);else if(section==='reports')renderReports(h);else if(section==='footprints')renderFootprints(h);else renderReminders(h);}
 
 function liveName(id){
- var record=live.ojt.find(function(item){return item.profile_id===id;});
- return record?record.name:id;
+ return live.profileNames[id]||id;
 }
+function liveOjtName(record){return record.profile_id?live.profileNames[record.profile_id]||'Profile unavailable':record.name||'—';}
+function profileNameNotice(){return live.profileNamesError?'<p role="status" class="text-xs mb-3">Linked profile names could not be refreshed; profile IDs remain visible.</p>':'';}
 function renderLiveTime(h){
  if(live.attendanceStatus==='idle'||live.attendanceStatus==='loading'){
   h.innerHTML='<div class="mt-tf-empty" role="status">Loading attendance…</div>';return;
@@ -144,7 +171,7 @@ function renderLiveTime(h){
  var disabledIn=live.pending||!!open||!!todayRecord,disabledOut=live.pending||!open;
  var todayRows=live.attendance.filter(function(a){return a.attendance_date===manilaDate();});
  var buttonStyle='display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);color:var(--ink,#0f172a);border-radius:.55rem;padding:.48rem .75rem;font-size:.72rem;font-weight:800;';
- h.innerHTML='<div class="mt-tf-grid mb-4"><div class="mt-tf-stat"><strong>'+live.attendance.filter(function(a){return !a.time_out;}).length+'</strong><span>Open sessions</span></div><div class="mt-tf-stat"><strong>'+todayRows.length+'</strong><span>Today&apos;s attendance</span></div><div class="mt-tf-stat"><strong>'+todayRows.filter(function(a){return !!a.time_out;}).length+'</strong><span>Completed today</span></div><div class="mt-tf-stat"><strong>'+live.attendance.length+'</strong><span>Attendance records</span></div></div>'+
+ h.innerHTML=profileNameNotice()+'<div class="mt-tf-grid mb-4"><div class="mt-tf-stat"><strong>'+live.attendance.filter(function(a){return !a.time_out;}).length+'</strong><span>Open sessions</span></div><div class="mt-tf-stat"><strong>'+todayRows.length+'</strong><span>Today&apos;s attendance</span></div><div class="mt-tf-stat"><strong>'+todayRows.filter(function(a){return !!a.time_out;}).length+'</strong><span>Completed today</span></div><div class="mt-tf-stat"><strong>'+live.attendance.length+'</strong><span>Attendance records</span></div></div>'+
  '<div class="mt-tf-toolbar mb-4"><div><h2 class="font-bold text-sm">Attendance history</h2><p class="text-xs text-slate-500">Timestamps shown in Philippine time. Records are provided by Supabase.</p></div><button id="mtTfRefresh" class="mt-tf-btn" '+(live.pending?'disabled':'')+'>Refresh</button></div>'+
  (live.feedback?'<p role="'+(live.feedback.indexOf('Error:')===0?'alert':'status')+'" class="text-xs mb-3">'+esc(live.feedback)+'</p>':'')+
  (canClock(u)?'<div class="mt-tf-card p-4 mb-4"><p class="text-xs mb-3">'+(open?'Open session: '+esc(timestamp(open.time_in)):todayRecord?'Today’s session is complete. Time In and Time Out are disabled for today.':'No open session.')+'</p><div class="flex gap-2" style="display:flex;gap:.5rem"><button type="button" id="mtTfTimeIn" class="mt-tf-btn primary" style="'+buttonStyle+'background:var(--acc,#10b981);color:var(--onacc,#fff);border-color:var(--acc,#10b981);'+(disabledIn?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledIn?'disabled':'')+'>Time In</button><button type="button" id="mtTfTimeOut" class="mt-tf-btn" style="'+buttonStyle+(disabledOut?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledOut?'disabled':'')+'>Time Out</button></div></div>':'')+
@@ -174,13 +201,13 @@ function renderLiveHours(h){
  document.getElementById('mtHoursRefresh').onclick=refreshLive;
  function draw(){
   var query=document.getElementById('mtHoursSearch').value.trim().toLowerCase(),status=document.getElementById('mtHoursStatus').value;
-  var rows=live.ojt.filter(function(r){return ['Active','Completed'].indexOf(r.status)>=0&&(!status||r.status===status)&&(!query||String(r.name||'').toLowerCase().indexOf(query)>=0);}).map(function(r){
+  var rows=live.ojt.filter(function(r){return ['Active','Completed'].indexOf(r.status)>=0&&(!status||r.status===status)&&(!query||String(liveOjtName(r)).toLowerCase().indexOf(query)>=0);}).map(function(r){
    var rendered=Number(r.rendering_hours),required=r.required_hours==null?null:Number(r.required_hours);
-   if(r.rendering_hours==null||r.rendering_hours===''||!Number.isFinite(rendered)||rendered<0||(required!==null&&(r.required_hours===''||!Number.isFinite(required)||required<0)))return '<tr><td>'+esc(r.name)+'</td><td colspan="5">Invalid hours data</td></tr>';
+   if(r.rendering_hours==null||r.rendering_hours===''||!Number.isFinite(rendered)||rendered<0||(required!==null&&(r.required_hours===''||!Number.isFinite(required)||required<0)))return '<tr><td>'+esc(liveOjtName(r))+'</td><td colspan="5">Invalid hours data</td></tr>';
    var progress=required>0?Math.min(rendered/required*100,100):null;
-   return '<tr><td>'+esc(r.name)+'</td><td>'+esc(r.status)+'</td><td>'+rendered.toFixed(2)+'</td><td>'+(required===null?'Unavailable':required.toFixed(2))+'</td><td>'+(required===null?'Unavailable':Math.max(required-rendered,0).toFixed(2))+'</td><td>'+(progress===null?'Unavailable':'<div class="mt-tf-progress"><div style="width:'+progress+'%"></div></div>'+progress.toFixed(1)+'%')+'</td></tr>';
+   return '<tr><td>'+esc(liveOjtName(r))+'</td><td>'+esc(r.status)+'</td><td>'+rendered.toFixed(2)+'</td><td>'+(required===null?'Unavailable':required.toFixed(2))+'</td><td>'+(required===null?'Unavailable':Math.max(required-rendered,0).toFixed(2))+'</td><td>'+(progress===null?'Unavailable':'<div class="mt-tf-progress"><div style="width:'+progress+'%"></div></div>'+progress.toFixed(1)+'%')+'</td></tr>';
   });
-  document.getElementById('mtHoursRows').innerHTML=table(['Intern','Status','Rendered','Required','Remaining','Progress'],rows);
+  document.getElementById('mtHoursRows').innerHTML=profileNameNotice()+table(['Intern','Status','Rendered','Required','Remaining','Progress'],rows);
  }
  ['mtHoursSearch','mtHoursStatus'].forEach(function(id){var el=document.getElementById(id);el.oninput=draw;el.onchange=draw;});draw();
 }
@@ -199,7 +226,13 @@ function refreshReports(){
  if(!canReviewReports(u))options.filters=[{column:'user_id',value:u.id}];
  return readPages('daily_reports',options).then(function(rows){
   if(sequence!==reportLoadSequence||identity(currentUser())!==key)return;
-  reports.rows=rows;reports.status='ready';reportRender();
+  reports.rows=rows;
+  return refreshProfileNames(rows.map(function(row){return row.user_id;}),function(){
+   return sequence===reportLoadSequence&&identity(currentUser())===key;
+  }).then(function(){
+   if(sequence!==reportLoadSequence||identity(currentUser())!==key)return;
+   reports.status='ready';reportRender();
+  });
  },function(error){
   if(sequence!==reportLoadSequence||identity(currentUser())!==key)return;
   reports.status='error';reports.error=error.message||'Reports could not be loaded.';reportRender();
@@ -219,7 +252,7 @@ function renderReports(h){
  var eod=reports.rows.filter(function(r){return r.report_type==='EOD'&&r.report_date===manilaDate();}).length;
  var pending=reports.rows.filter(function(r){return r.status==='submitted';}).length;
  var revisions=reports.rows.filter(function(r){return r.status==='needs_revision';}).length;
- h.innerHTML='<div class="mt-tf-grid mb-4"><div class="mt-tf-stat"><strong>'+sod+'</strong><span>SOD today</span></div><div class="mt-tf-stat"><strong>'+eod+'</strong><span>EOD today</span></div><div class="mt-tf-stat"><strong>'+pending+'</strong><span>Submitted</span></div><div class="mt-tf-stat"><strong>'+revisions+'</strong><span>Needs revision</span></div></div>'+
+ h.innerHTML=profileNameNotice()+'<div class="mt-tf-grid mb-4"><div class="mt-tf-stat"><strong>'+sod+'</strong><span>SOD today</span></div><div class="mt-tf-stat"><strong>'+eod+'</strong><span>EOD today</span></div><div class="mt-tf-stat"><strong>'+pending+'</strong><span>Submitted</span></div><div class="mt-tf-stat"><strong>'+revisions+'</strong><span>Needs revision</span></div></div>'+
  '<div class="mt-tf-toolbar mb-4"><div><h2 class="font-bold text-sm">SOD / EOD Reports</h2><p class="text-xs text-slate-500">Timestamps shown in Philippine time.</p></div><button id="mtReportsRefresh" class="mt-tf-btn" '+(reports.pending?'disabled':'')+'>Refresh</button></div>'+
  (reports.feedback?'<p role="'+(reports.feedback.indexOf('Error:')===0?'alert':'status')+'" class="text-xs mb-3">'+esc(reports.feedback)+'</p>':'')+
  (canSubmit?'<div class="mt-tf-card p-4 mb-4"><h2 class="font-bold text-sm mb-3">Submit daily report</h2><div class="flex gap-2"><button id="mtNewSod" class="mt-tf-btn primary" '+(reports.pending?'disabled':'')+'>New SOD</button><button id="mtNewEod" class="mt-tf-btn primary" '+(reports.pending?'disabled':'')+'>New EOD</button></div></div>':'')+
@@ -399,7 +432,7 @@ function renderReminders(h){
   if(!r.profile_id||r.required_hours==null)return;
   var required=Number(r.required_hours),rendered=Number(r.rendering_hours);
   if(r.required_hours===''||r.rendering_hours==null||r.rendering_hours===''||!Number.isFinite(required)||!Number.isFinite(rendered)||required<0||rendered<0){invalidHours=true;return;}
-  if(required>0&&rendered<required)rows.push({person:r.name||r.profile_id,type:'OJT hours remaining',description:(required-rendered).toFixed(2)+' hours remaining toward '+required.toFixed(2)+' required hours.',date:'—'});
+  if(required>0&&rendered<required)rows.push({person:liveOjtName(r),type:'OJT hours remaining',description:(required-rendered).toFixed(2)+' hours remaining toward '+required.toFixed(2)+' required hours.',date:'—'});
  });
  h.innerHTML='<div class="mt-tf-toolbar mb-3"><div><h2 class="font-bold text-sm">Derived Reminders</h2><p class="text-xs text-slate-500">Calculated from currently visible records; not saved reminders or scheduled notifications.</p>'+
  (live.ojtStatus==='unavailable'?'<p class="text-xs text-slate-500">OJT progress is unavailable for your role.</p>':'')+

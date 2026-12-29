@@ -192,6 +192,7 @@ exports.handler = async event => {
     logDiagnostic('request_validation', 'rejected', new Error('Request body is not valid JSON.'));
     return response(400, { error: 'Invalid account-management request.' });
   }
+  const action = String(payload.action || '');
 
   const fetchFn = global.fetch;
   if (typeof fetchFn !== 'function') {
@@ -233,15 +234,113 @@ exports.handler = async event => {
       supabaseUrl + '/rest/v1/profiles?select=id,email,full_name,role,status&id=eq.' + encodeURIComponent(authUser.id),
       { headers: adminHeaders });
     const caller = Array.isArray(callerRows) ? callerRows[0] : null;
-    if (!caller || caller.status !== 'active' || caller.role !== 'management') {
+    const selfAction = action === 'update-own-profile' || action === 'sync-own-email';
+    const personnelAction = action === 'update-personnel-profile';
+    const authorized = caller && caller.status === 'active' && ALLOWED_ROLES.has(caller.role) && (
+      caller.role === 'management' ||
+      selfAction ||
+      (personnelAction && caller.role === 'hr_admin')
+    );
+    if (!authorized) {
       logOperation(currentStage, 'rejected', new Error('Caller profile is absent or not an active Management profile.'));
-      return response(403, { error: 'Only active Management accounts can manage accounts.' });
+      return response(403, { error: 'The account operation is not authorized.' });
     }
     if (caller.email) sensitiveValues.push(caller.email);
     if (caller.full_name) sensitiveValues.push(caller.full_name);
     logOperation(currentStage, 'succeeded');
 
-    const action = String(payload.action || '');
+    if (action === 'update-own-profile') {
+      currentStage = 'self_profile_update';
+      const unexpectedFields = Object.keys(payload).filter(key =>
+        key !== 'action' && key !== 'full_name'
+      );
+      if (unexpectedFields.length || payload.full_name === undefined) {
+        return response(400, { error: 'Only your own full name can be changed through this operation.' });
+      }
+      const fullName = String(payload.full_name || '').trim();
+      if (!fullName) return response(400, { error: 'Full name is required.' });
+      const updated = await readJson(fetchFn,
+        supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(authUser.id),
+        {
+          method: 'PATCH',
+          headers: Object.assign({}, adminHeaders, { Prefer: 'return=representation' }),
+          body: JSON.stringify({ full_name: fullName })
+        });
+      const profile = Array.isArray(updated) ? updated[0] : updated;
+      if (!profile) return response(404, { error: 'Your profile could not be updated.' });
+      return response(200, { ok: true, profile });
+    }
+
+    if (action === 'sync-own-email') {
+      currentStage = 'self_email_sync';
+      const email = normalizeEmail(authUser.email);
+      if (!isEmail(email)) return response(400, { error: 'The authenticated email address could not be verified.' });
+      if (normalizeEmail(caller.email) === email) return response(200, { ok: true, profile: caller });
+      const updated = await readJson(fetchFn,
+        supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(authUser.id),
+        {
+          method: 'PATCH',
+          headers: Object.assign({}, adminHeaders, { Prefer: 'return=representation' }),
+          body: JSON.stringify({ email })
+        });
+      const profile = Array.isArray(updated) ? updated[0] : updated;
+      if (!profile) return response(404, { error: 'Your profile email could not be synchronized.' });
+      return response(200, { ok: true, profile });
+    }
+
+    if (action === 'update-personnel-profile') {
+      currentStage = 'personnel_profile_update';
+      const targetProfileId = String(payload.target_profile_id || '').trim();
+      if (!targetProfileId) return response(400, { error: 'A target personnel profile is required.' });
+      const targetRows = await readJson(fetchFn,
+        supabaseUrl + '/rest/v1/profiles?select=id,role&id=eq.' + encodeURIComponent(targetProfileId),
+        { headers: adminHeaders });
+      const target = Array.isArray(targetRows) ? targetRows[0] : null;
+      if (!target) return response(404, { error: 'Personnel profile not found.' });
+      if (caller.role === 'hr_admin' && (target.role === 'management' || targetProfileId === caller.id)) {
+        return response(403, { error: 'HR Admin cannot change this personnel assignment.' });
+      }
+      const allowedFields = new Set(['action', 'target_profile_id', 'full_name', 'department_id', 'position']);
+      if (Object.keys(payload).some(key => !allowedFields.has(key))) {
+        return response(403, { error: 'This personnel operation cannot change account access or identity fields.' });
+      }
+      const profileValues = {};
+      if (payload.full_name !== undefined) {
+        const fullName = String(payload.full_name || '').trim();
+        if (!fullName) return response(400, { error: 'Full name is required.' });
+        profileValues.full_name = fullName;
+      }
+      if (payload.department_id !== undefined) {
+        const departmentId = payload.department_id ? String(payload.department_id) : null;
+        if (departmentId) {
+          const departments = await readJson(fetchFn,
+            supabaseUrl + '/rest/v1/departments?select=id&id=eq.' + encodeURIComponent(departmentId),
+            { headers: adminHeaders });
+          if (!Array.isArray(departments) || !departments.some(item => String(item.id) === departmentId)) {
+            return response(400, { error: 'Choose an existing department.' });
+          }
+        }
+        profileValues.department_id = departmentId;
+      }
+      if (payload.position !== undefined) {
+        profileValues.position = payload.position == null ? '' : String(payload.position).trim();
+      }
+      if (!Object.keys(profileValues).length) return response(400, { error: 'No personnel changes were provided.' });
+      const updated = await readJson(fetchFn,
+        supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(targetProfileId),
+        {
+          method: 'PATCH',
+          headers: Object.assign({}, adminHeaders, { Prefer: 'return=representation' }),
+          body: JSON.stringify(profileValues)
+        });
+      const profile = Array.isArray(updated) ? updated[0] : updated;
+      if (!profile) return response(404, { error: 'Personnel profile could not be updated.' });
+      return response(200, { ok: true, profile });
+    }
+
+    if (caller.role !== 'management') {
+      return response(403, { error: 'Only Management can manage account lifecycle and access.' });
+    }
     if (action === 'create') {
       const email = normalizeEmail(payload.email);
       const password = String(payload.password || '');
