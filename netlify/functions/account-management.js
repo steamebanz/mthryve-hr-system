@@ -23,6 +23,7 @@ async function readJson(fetchFn, url, options) {
     const message = data && (data.msg || data.message || data.error_description || data.error);
     const error = new Error(message || 'Supabase account operation failed.');
     error.statusCode = result.status;
+    error.supabaseCode = data && data.code || null;
     throw error;
   }
   return data;
@@ -36,11 +37,48 @@ function isEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
 }
 
-async function attemptCompensation(callback) {
+function sanitizeDiagnosticMessage(error, sensitiveValues) {
+  let message = error && error.message ? String(error.message) : 'Unknown operation error.';
+  (sensitiveValues || []).filter(value => typeof value === 'string' && value.length > 0)
+    .sort((left, right) => right.length - left.length)
+    .forEach(value => {
+      const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      message = message.replace(new RegExp(escaped, 'gi'), '[redacted]');
+    });
+  return message
+    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted-token]')
+    .replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '[redacted-id]')
+    .replace(/\b(password|secret|service[-_ ]?role[-_ ]?key|authorization|access[-_ ]?token|refresh[-_ ]?token)\s*[:=]\s*["']?[^,\s;"'}]+/gi, '$1=[redacted]')
+    .slice(0, 300);
+}
+
+function logDiagnostic(stage, outcome, error, options) {
+  options = options || {};
+  const entry = {
+    event: 'account_management_diagnostic',
+    stage,
+    outcome
+  };
+  if (options.operation) entry.operation = options.operation;
+  const statusCode = error && (error.statusCode || error.status);
+  if (typeof statusCode === 'number') entry.httpStatus = statusCode;
+  const supabaseCode = error && (error.supabaseCode || error.code);
+  if (typeof supabaseCode === 'string' && /^[A-Za-z0-9_.-]{1,48}$/.test(supabaseCode)) {
+    entry.supabaseCode = supabaseCode;
+  }
+  if (error) entry.message = sanitizeDiagnosticMessage(error, options.sensitiveValues);
+  console.info(JSON.stringify(entry));
+}
+
+async function attemptCompensation(callback, options) {
   try {
     await callback();
+    if (options && options.log) options.log('rollback', 'succeeded', null, options.operation);
     return true;
-  } catch (_) {
+  } catch (error) {
+    if (options && options.log) options.log('rollback', 'failed', error, options.operation);
     return false;
   }
 }
@@ -60,41 +98,68 @@ function safeCompensationFailure(originalMessage, compensationMessage) {
 exports.handler = async event => {
   if (event.httpMethod !== 'POST') return response(405, { error: 'POST only' });
 
+  let currentStage = 'configuration';
   const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const anonKey = process.env.SUPABASE_ANON_KEY || '';
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    logDiagnostic('configuration', 'failed', new Error('Required server configuration is unavailable.'));
     return response(503, { error: 'Account management is not configured on the server.' });
   }
 
   const token = String(event.headers && (event.headers.authorization || event.headers.Authorization) || '')
     .replace(/^Bearer\s+/i, '').trim();
-  if (!token) return response(401, { error: 'Authentication is required.' });
+  if (!token) {
+    logDiagnostic('caller_authentication', 'rejected', new Error('Authentication token was not provided.'));
+    return response(401, { error: 'Authentication is required.' });
+  }
 
   let payload;
   try { payload = JSON.parse(event.body || '{}'); }
-  catch (_) { return response(400, { error: 'Invalid account-management request.' }); }
+  catch (_) {
+    logDiagnostic('request_validation', 'rejected', new Error('Request body is not valid JSON.'));
+    return response(400, { error: 'Invalid account-management request.' });
+  }
 
   const fetchFn = global.fetch;
-  if (typeof fetchFn !== 'function') return response(503, { error: 'Server account management is unavailable.' });
+  if (typeof fetchFn !== 'function') {
+    logDiagnostic('configuration', 'failed', new Error('Server request support is unavailable.'));
+    return response(503, { error: 'Server account management is unavailable.' });
+  }
+
+  const sensitiveValues = [token, anonKey, serviceRoleKey, payload.email, payload.full_name, payload.password];
+  const logOperation = (stage, outcome, error, operation) => {
+    logDiagnostic(stage, outcome, error, { operation, sensitiveValues });
+  };
 
   try {
+    currentStage = 'caller_authentication';
     const authHeaders = { apikey: anonKey, Authorization: 'Bearer ' + token };
     const authUser = await readJson(fetchFn, supabaseUrl + '/auth/v1/user', { headers: authHeaders });
-    if (!authUser || !authUser.id) return response(401, { error: 'Authentication is required.' });
+    if (!authUser || !authUser.id) {
+      logOperation(currentStage, 'rejected', new Error('Authenticated user response did not contain an account id.'));
+      return response(401, { error: 'Authentication is required.' });
+    }
+    sensitiveValues.push(authUser.id);
+    logOperation(currentStage, 'succeeded');
 
     const adminHeaders = {
       apikey: serviceRoleKey,
       Authorization: 'Bearer ' + serviceRoleKey,
       'Content-Type': 'application/json'
     };
+    currentStage = 'management_profile_lookup';
     const callerRows = await readJson(fetchFn,
       supabaseUrl + '/rest/v1/profiles?select=id,email,full_name,role,status&id=eq.' + encodeURIComponent(authUser.id),
       { headers: adminHeaders });
     const caller = Array.isArray(callerRows) ? callerRows[0] : null;
     if (!caller || caller.status !== 'active' || caller.role !== 'management') {
+      logOperation(currentStage, 'rejected', new Error('Caller profile is absent or not an active Management profile.'));
       return response(403, { error: 'Only active Management accounts can manage accounts.' });
     }
+    if (caller.email) sensitiveValues.push(caller.email);
+    if (caller.full_name) sensitiveValues.push(caller.full_name);
+    logOperation(currentStage, 'succeeded');
 
     const action = String(payload.action || '');
     if (action === 'create') {
@@ -114,21 +179,28 @@ exports.handler = async event => {
         return response(400, { error: 'New accounts must start pending or active.' });
       }
 
+      currentStage = 'profile_duplicate_check';
       const profileDuplicates = await readJson(fetchFn,
         supabaseUrl + '/rest/v1/profiles?select=id,email&email=eq.' + encodeURIComponent(email),
         { headers: adminHeaders });
       if (Array.isArray(profileDuplicates) && profileDuplicates.length) {
+        logOperation(currentStage, 'rejected', new Error('A profile already uses the requested email address.'));
         return response(409, { error: 'A personnel profile already uses this email address.' });
       }
+      logOperation(currentStage, 'succeeded');
 
+      currentStage = 'auth_duplicate_check';
       const authUsers = await readJson(fetchFn,
         supabaseUrl + '/auth/v1/admin/users?page=1&per_page=1000',
         { headers: adminHeaders });
       const users = authUsers && Array.isArray(authUsers.users) ? authUsers.users : [];
       if (users.some(user => normalizeEmail(user.email) === email)) {
+        logOperation(currentStage, 'rejected', new Error('An authentication account already uses the requested email address.'));
         return response(409, { error: 'An authentication account already uses this email address.' });
       }
+      logOperation(currentStage, 'succeeded');
 
+      currentStage = 'auth_user_create';
       const created = await readJson(fetchFn, supabaseUrl + '/auth/v1/admin/users', {
         method: 'POST',
         headers: adminHeaders,
@@ -139,16 +211,25 @@ exports.handler = async event => {
           user_metadata: { full_name: fullName, role, department_id: departmentId, position, status }
         })
       });
-      if (!created || !created.id) throw new Error('The authentication account was not created.');
+      if (!created || !created.id) {
+        const error = new Error('The authentication account response did not contain an account id.');
+        error.code = 'AUTH_USER_ID_MISSING';
+        throw error;
+      }
+      sensitiveValues.push(created.id);
+      logOperation(currentStage, 'succeeded');
 
       let savedProfile = null;
       let existingProfile = null;
       let endpointCreateAttempted = false;
+      let profileStage = 'profile_lookup';
       try {
+        currentStage = profileStage;
         const existingProfiles = await readJson(fetchFn,
           supabaseUrl + '/rest/v1/profiles?select=id,email,full_name,role,status,department_id,position,created_at,updated_at&id=eq.' + encodeURIComponent(created.id),
           { headers: adminHeaders });
         existingProfile = Array.isArray(existingProfiles) ? existingProfiles[0] : null;
+        logOperation(profileStage, 'succeeded');
         const profileValues = {
           email,
           full_name: fullName,
@@ -159,6 +240,8 @@ exports.handler = async event => {
         };
 
         if (existingProfile) {
+          profileStage = 'profile_link';
+          currentStage = profileStage;
           savedProfile = await readJson(fetchFn,
             supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(created.id),
             {
@@ -168,6 +251,8 @@ exports.handler = async event => {
             });
           savedProfile = Array.isArray(savedProfile) ? savedProfile[0] : savedProfile;
         } else {
+            profileStage = 'profile_create';
+            currentStage = profileStage;
           endpointCreateAttempted = true;
           savedProfile = await readJson(fetchFn, supabaseUrl + '/rest/v1/profiles', {
             method: 'POST',
@@ -176,13 +261,16 @@ exports.handler = async event => {
           });
           savedProfile = Array.isArray(savedProfile) ? savedProfile[0] : savedProfile;
         }
+        logOperation(profileStage, 'succeeded');
       } catch (linkError) {
+        logOperation(profileStage, 'failed', linkError);
+        currentStage = 'rollback';
         const authDeleted = await attemptCompensation(async () => {
           await readJson(fetchFn, supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(created.id), {
           method: 'DELETE',
           headers: adminHeaders
           });
-        });
+        }, { log: logOperation, operation: 'auth_user_delete' });
 
         let profileDeleted = true;
         if (!existingProfile && endpointCreateAttempted) {
@@ -190,19 +278,24 @@ exports.handler = async event => {
           await readJson(fetchFn,
             supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(created.id),
             { method: 'DELETE', headers: adminHeaders });
-          });
+          }, { log: logOperation, operation: 'profile_delete' });
         } else if (!existingProfile) {
-          const profileLookup = await attemptCompensation(async () => {
-          const rows = await readJson(fetchFn,
-            supabaseUrl + '/rest/v1/profiles?select=id&id=eq.' + encodeURIComponent(created.id),
-            { headers: adminHeaders });
-          if (Array.isArray(rows) && rows.length) {
-            await readJson(fetchFn,
-              supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(created.id),
-              { method: 'DELETE', headers: adminHeaders });
+          let cleanupRows = null;
+          profileDeleted = await attemptCompensation(async () => {
+            cleanupRows = await readJson(fetchFn,
+              supabaseUrl + '/rest/v1/profiles?select=id&id=eq.' + encodeURIComponent(created.id),
+              { headers: adminHeaders });
+            if (!Array.isArray(cleanupRows)) throw new Error('The profile cleanup lookup returned an unexpected response.');
+          }, { log: logOperation, operation: 'profile_lookup' });
+          if (profileDeleted && Array.isArray(cleanupRows) && cleanupRows.length) {
+            profileDeleted = await attemptCompensation(async () => {
+              await readJson(fetchFn,
+                supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(created.id),
+                { method: 'DELETE', headers: adminHeaders });
+            }, { log: logOperation, operation: 'profile_delete' });
           }
-          });
-          profileDeleted = profileLookup;
+        } else {
+          logOperation('rollback', 'succeeded', null, 'existing_profile_preserved');
         }
 
         if (!authDeleted || (!profileDeleted && !existingProfile)) {
@@ -221,12 +314,16 @@ exports.handler = async event => {
       }
 
       if (!savedProfile) {
+        const missingProfileError = new Error('The profile operation returned no saved row.');
+        missingProfileError.code = 'PROFILE_RESPONSE_EMPTY';
+        logOperation(profileStage, 'failed', missingProfileError);
+        currentStage = 'rollback';
         const authDeleted = await attemptCompensation(async () => {
           await readJson(fetchFn, supabaseUrl + '/auth/v1/admin/users/' + encodeURIComponent(created.id), {
           method: 'DELETE',
           headers: adminHeaders
           });
-        });
+        }, { log: logOperation, operation: 'auth_user_delete' });
 
         let profileDeleted = true;
         if (!existingProfile && endpointCreateAttempted) {
@@ -234,7 +331,9 @@ exports.handler = async event => {
           await readJson(fetchFn,
             supabaseUrl + '/rest/v1/profiles?id=eq.' + encodeURIComponent(created.id),
             { method: 'DELETE', headers: adminHeaders });
-          });
+          }, { log: logOperation, operation: 'profile_delete' });
+        } else if (existingProfile) {
+          logOperation('rollback', 'succeeded', null, 'existing_profile_preserved');
         }
         if (!authDeleted || !profileDeleted) return reconciliationRequired();
         if (existingProfile) {
@@ -438,9 +537,10 @@ exports.handler = async event => {
 
     return response(400, { error: 'Unsupported account-management action.' });
   } catch (error) {
+    logOperation(currentStage, 'failed', error);
     if (error.statusCode === 401) return response(401, { error: 'Authentication is required.' });
     if (error.statusCode === 403) return response(403, { error: 'The account operation is not authorized.' });
-    if (error.statusCode === 409) return response(409, { error: error.message });
+    if (error.statusCode === 409) return response(409, { error: 'The account operation could not be completed.' });
     if (typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500) {
       return response(error.statusCode, { error: 'The account operation could not be completed.' });
     }

@@ -43,6 +43,17 @@ function event(payload) {
   };
 }
 
+async function captureDiagnostics(run) {
+  const originalInfo = console.info;
+  const entries = [];
+  console.info = value => entries.push(JSON.parse(value));
+  try {
+    return { result: await run(), entries };
+  } finally {
+    console.info = originalInfo;
+  }
+}
+
 test('account creation requires authentication and Management authorization', async () => {
   const originalFetch = global.fetch;
   const originalEnv = {
@@ -55,16 +66,20 @@ test('account creation requires authentication and Management authorization', as
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
   try {
     global.fetch = async () => jsonResponse(401, { message: 'Invalid JWT' });
-    let result = await handler({ ...event({ action: 'create' }), headers: {} });
+    const unauthenticated = await captureDiagnostics(() => handler({ ...event({ action: 'create' }), headers: {} }));
+    let result = unauthenticated.result;
     assert.equal(result.statusCode, 401);
+    assert.ok(unauthenticated.entries.some(entry => entry.stage === 'caller_authentication' && entry.outcome === 'rejected'));
 
     const restore = createHarness(
       { id: 'manager-1', role: 'hr_admin', status: 'active' },
       () => jsonResponse(200, [])
     );
     try {
-      result = await handler(event({ action: 'create' }));
+      const unauthorized = await captureDiagnostics(() => handler(event({ action: 'create' })));
+      result = unauthorized.result;
       assert.equal(result.statusCode, 403);
+      assert.ok(unauthorized.entries.some(entry => entry.stage === 'management_profile_lookup' && entry.outcome === 'rejected'));
     } finally {
       restore();
     }
@@ -328,6 +343,204 @@ test('account creation reports reconciliation when profile cleanup fails', async
     const body = JSON.parse(result.body);
     assert.match(body.error, /may require reconciliation/i);
     assert.doesNotMatch(body.error, /Sensitive profile|service-role|password/i);
+  } finally {
+    restore();
+  }
+});
+
+test('account creation emits sanitized stage diagnostics for failures', async () => {
+  const failureCases = [
+    {
+      stage: 'profile_duplicate_check',
+      route(url) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) {
+          return jsonResponse(500, { message: 'Sensitive failure detail', code: 'TEST_FAILURE' });
+        }
+      }
+    },
+    {
+      stage: 'auth_duplicate_check',
+      route(url) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) return jsonResponse(200, []);
+        if (url.includes('/auth/v1/admin/users?page=')) {
+          return jsonResponse(500, { message: 'Sensitive failure detail', code: 'TEST_FAILURE' });
+        }
+      }
+    },
+    {
+      stage: 'auth_user_create',
+      route(url, method) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) return jsonResponse(200, []);
+        if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+        if (url.endsWith('/auth/v1/admin/users') && method === 'POST') {
+          return jsonResponse(500, {
+            message: 'failure for failure@example.test password=super-secret authorization=Bearer mock-access-token service_role_key=service-role-test-key New Person',
+            code: 'TEST_FAILURE'
+          });
+        }
+      }
+    },
+    {
+      stage: 'profile_lookup',
+      route(url, method) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) return jsonResponse(200, []);
+        if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+        if (url.endsWith('/auth/v1/admin/users') && method === 'POST') return jsonResponse(200, { id: 'created-user' });
+        if (url.includes('/rest/v1/profiles') && url.includes('id=eq.created-user') && url.includes('select=id,email')) {
+          return jsonResponse(500, { message: 'Sensitive failure detail', code: 'TEST_FAILURE' });
+        }
+        if (url.includes('/rest/v1/profiles') && url.includes('id=eq.created-user') && url.includes('select=id')) {
+          return jsonResponse(200, []);
+        }
+        if (url.includes('/auth/v1/admin/users/created-user') && method === 'DELETE') return jsonResponse(200, {});
+      }
+    },
+    {
+      stage: 'profile_create',
+      route(url, method) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) return jsonResponse(200, []);
+        if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+        if (url.endsWith('/auth/v1/admin/users') && method === 'POST') return jsonResponse(200, { id: 'created-user' });
+        if (url.includes('/rest/v1/profiles') && url.includes('id=eq.created-user') && method === 'GET') return jsonResponse(200, []);
+        if (url.endsWith('/rest/v1/profiles') && method === 'POST') {
+          return jsonResponse(500, { message: 'Sensitive failure detail', code: 'TEST_FAILURE' });
+        }
+        if (url.includes('/auth/v1/admin/users/created-user') && method === 'DELETE') return jsonResponse(200, {});
+        if (url.includes('/rest/v1/profiles') && method === 'DELETE') return jsonResponse(204, {});
+      }
+    },
+    {
+      stage: 'profile_link',
+      route(url, method) {
+        if (url.includes('/rest/v1/profiles') && url.includes('email=eq.failure')) return jsonResponse(200, []);
+        if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+        if (url.endsWith('/auth/v1/admin/users') && method === 'POST') return jsonResponse(200, { id: 'created-user' });
+        if (url.includes('/rest/v1/profiles') && url.includes('id=eq.created-user') && method === 'GET') {
+          return jsonResponse(200, [{ id: 'created-user', email: 'failure@example.test', full_name: 'New Person' }]);
+        }
+        if (url.includes('/rest/v1/profiles') && url.includes('id=eq.created-user') && method === 'PATCH') {
+          return jsonResponse(500, { message: 'Sensitive failure detail', code: 'TEST_FAILURE' });
+        }
+        if (url.includes('/auth/v1/admin/users/created-user') && method === 'DELETE') return jsonResponse(200, {});
+      }
+    }
+  ];
+
+  for (const failureCase of failureCases) {
+    const restore = createHarness(
+      { id: 'manager-1', role: 'management', status: 'active' },
+      (url, method, options) => failureCase.route(url, method, options) || jsonResponse(404, { message: 'Unexpected mocked route' })
+    );
+    try {
+      const { result, entries } = await captureDiagnostics(() => handler(event({
+        action: 'create',
+        email: 'failure@example.test',
+        password: 'super-secret',
+        full_name: 'New Person',
+        role: 'intern',
+        status: 'pending'
+      })));
+      assert.equal(result.statusCode, 500, failureCase.stage);
+      const failure = entries.find(entry => entry.stage === failureCase.stage && entry.outcome === 'failed');
+      assert.ok(failure, `${failureCase.stage} failure diagnostic was not emitted`);
+      assert.equal(failure.httpStatus, 500);
+      assert.equal(failure.supabaseCode, 'TEST_FAILURE');
+      assert.equal(entries.every(entry => entry.event === 'account_management_diagnostic'), true);
+      if (failureCase.stage === 'profile_create') {
+        assert.ok(entries.some(entry => entry.stage === 'rollback' && entry.operation === 'auth_user_delete' && entry.outcome === 'succeeded'));
+        assert.ok(entries.some(entry => entry.stage === 'rollback' && entry.operation === 'profile_delete' && entry.outcome === 'succeeded'));
+      }
+      const serialized = JSON.stringify({ entries, result });
+      for (const secret of [
+        'failure@example.test',
+        'super-secret',
+        'mock-access-token',
+        'service-role-test-key',
+        'New Person'
+      ]) {
+        assert.equal(serialized.includes(secret), false, `${secret} must not appear in logs or response`);
+      }
+    } finally {
+      restore();
+    }
+  }
+});
+
+test('account creation reports rollback failure in diagnostics without exposing it to the caller', async () => {
+  const restore = createHarness(
+    { id: 'manager-1', role: 'management', status: 'active' },
+    (url, method) => {
+      if (url.includes('/rest/v1/profiles') && url.includes('email=eq.rollback-diagnostic')) return jsonResponse(200, []);
+      if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+      if (url.endsWith('/auth/v1/admin/users') && method === 'POST') return jsonResponse(200, { id: 'rollback-user' });
+      if (url.includes('/rest/v1/profiles') && url.includes('id=eq.rollback-user') && method === 'GET') return jsonResponse(200, []);
+      if (url.endsWith('/rest/v1/profiles') && method === 'POST') {
+        return jsonResponse(500, { message: 'Profile insert failed', code: 'PROFILE_INSERT_FAILED' });
+      }
+      if (url.includes('/auth/v1/admin/users/rollback-user') && method === 'DELETE') {
+        return jsonResponse(500, { message: 'service-role-test-key cleanup error', code: 'AUTH_DELETE_FAILED' });
+      }
+      if (url.includes('/rest/v1/profiles') && method === 'DELETE') return jsonResponse(204, {});
+      return jsonResponse(404, { message: 'Unexpected mocked route' });
+    }
+  );
+  try {
+    const { result, entries } = await captureDiagnostics(() => handler(event({
+      action: 'create',
+      email: 'rollback-diagnostic@example.test',
+      password: 'secure-password',
+      full_name: 'Rollback Diagnostic',
+      role: 'intern',
+      status: 'pending'
+    })));
+    assert.equal(result.statusCode, 500);
+    assert.match(JSON.parse(result.body).error, /may require reconciliation/i);
+    assert.doesNotMatch(result.body, /AUTH_DELETE_FAILED|service-role-test-key|Rollback Diagnostic/);
+    const rollbackFailure = entries.find(entry =>
+      entry.stage === 'rollback' &&
+      entry.operation === 'auth_user_delete' &&
+      entry.outcome === 'failed'
+    );
+    assert.ok(rollbackFailure);
+    assert.equal(rollbackFailure.httpStatus, 500);
+    assert.equal(rollbackFailure.supabaseCode, 'AUTH_DELETE_FAILED');
+    assert.equal(JSON.stringify(entries).includes('service-role-test-key'), false);
+    assert.equal(JSON.stringify(entries).includes('rollback-diagnostic@example.test'), false);
+    assert.equal(JSON.stringify(entries).includes('Rollback Diagnostic'), false);
+  } finally {
+    restore();
+  }
+});
+
+test('successful account creation retains its response and logs successful stages', async () => {
+  const restore = createHarness(
+    { id: 'manager-1', role: 'management', status: 'active' },
+    (url, method, options) => {
+      if (url.includes('/rest/v1/profiles') && url.includes('email=eq.success')) return jsonResponse(200, []);
+      if (url.includes('/auth/v1/admin/users?page=')) return jsonResponse(200, { users: [] });
+      if (url.endsWith('/auth/v1/admin/users') && method === 'POST') return jsonResponse(200, { id: 'success-user' });
+      if (url.includes('/rest/v1/profiles') && url.includes('id=eq.success-user') && method === 'GET') return jsonResponse(200, []);
+      if (url.endsWith('/rest/v1/profiles') && method === 'POST') {
+        return jsonResponse(201, [{ id: 'success-user', email: 'success@example.test', status: 'pending' }]);
+      }
+      return jsonResponse(404, { message: 'Unexpected mocked route' });
+    }
+  );
+  try {
+    const { result, entries } = await captureDiagnostics(() => handler(event({
+      action: 'create',
+      email: 'success@example.test',
+      password: 'secure-password',
+      full_name: 'Success Person',
+      role: 'intern',
+      status: 'pending'
+    })));
+    assert.equal(result.statusCode, 201);
+    assert.equal(JSON.parse(result.body).profile.id, 'success-user');
+    for (const stage of ['auth_user_create', 'profile_lookup', 'profile_create']) {
+      assert.ok(entries.some(entry => entry.stage === stage && entry.outcome === 'succeeded'), `${stage} success diagnostic`);
+    }
+    assert.equal(JSON.stringify(entries).includes('success@example.test'), false);
   } finally {
     restore();
   }
