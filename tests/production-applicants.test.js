@@ -129,6 +129,12 @@ test('reload joins the latest ATS stage and requisition through stable record ID
 });
 
 test('creation and retrieval failures are surfaced and never become success-shaped results', async () => {
+  const invalid = setup('management');
+  await assert.rejects(() => invalid.api.create({
+    name: '', position: 'Analyst', department: 'Operations'
+  }), /Enter an applicant name/);
+  assert.equal(invalid.calls.length, 0);
+
   const writeFailure = setup('management', { failInsert: true });
   await assert.rejects(() => writeFailure.api.create({
     name: 'Jordan Lee', position: 'Analyst', department: 'Operations'
@@ -145,6 +151,14 @@ test('creation and retrieval failures are surfaced and never become success-shap
 
   const relationshipFailure = setup('hr_admin', { failSelectTable: 'ats_applications' });
   await assert.rejects(() => relationshipFailure.api.load(), /Read denied/);
+
+  const reloadFailure = setup('hr_admin', { failSelect: true });
+  const createdBeforeReloadFailure = await reloadFailure.api.create({
+    name: 'Jordan Lee', position: 'Analyst', department: 'Operations'
+  });
+  assert.equal(createdBeforeReloadFailure.id, 'persisted-applicant-1');
+  await assert.rejects(() => reloadFailure.api.load(), /Read denied/);
+  assert.equal(reloadFailure.rows.length, 1);
 });
 
 test('only active Management and HR Admin can read or create persistent applicants', async () => {
@@ -174,5 +188,11 @@ test('the production entry loads the shared applicant service and the ATS route 
   assert.match(entrySource, /href="\.\.\/frontend only\/styles\.css"/);
   assert.match(appSource, /productionMode && state\.hrAdminManpowerTab === "ATS"[\s\S]*?loadProductionApplicants/);
   assert.match(appSource, /window\.MTProductionApplicants\.create\(/);
-  assert.match(appSource, /productionApplicants\.rows\.some\(\(row\) => row\.id === created\.id\)/);
+  assert.match(appSource, /productionApplicants\.rows\.some\(\(row\) => String\(row\.id\) === savedApplicantId\)/);
+  assert.match(appSource, /formElement\.onsubmit = async \(event\) =>/);
+  assert.match(appSource, /try \{\s*const created = await window\.MTProductionApplicants\.create/);
+  assert.match(appSource, /if \(!await finishIfConfirmed\(\)\)[\s\S]*?Retry list confirmation/);
+  assert.match(appSource, /id="hr-admin-applicant-error"[^>]*role="alert"/);
+  assert.ok(appSource.indexOf('if (!loaded || !productionApplicants.rows.some((row) => String(row.id) === savedApplicantId)) return false;') <
+    appSource.indexOf('closeModal();', appSource.indexOf('const finishIfConfirmed')));
 });

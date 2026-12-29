@@ -2151,52 +2151,87 @@
       '<label class="field">Full Name<input name="name" required></label><label class="field">Email<input name="email" type="email"></label>' +
       '<label class="field">Phone<input name="phone"></label><label class="field">Position<input name="position" required></label>' +
       '<label class="field">Department<input name="department" required></label></div>' +
+      '<p id="hr-admin-applicant-error" class="danger-text" role="alert" style="display:none"></p>' +
+      '<button type="button" class="secondary mt-3" id="hr-admin-applicant-retry" style="display:none">Retry list confirmation</button>' +
       '<div class="modal-actions"><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" class="primary create-action">Create Applicant</button></div></form>');
-    document.querySelector("[data-close-modal]").onclick = closeModal;
-    $("hr-admin-applicant-form").onsubmit = (event) => {
+    const formElement = $("hr-admin-applicant-form");
+    const submit = formElement.querySelector('button[type="submit"]');
+    const errorMessage = $("hr-admin-applicant-error");
+    const retry = $("hr-admin-applicant-retry");
+    const closeButtons = document.querySelectorAll("#modal-root [data-close-modal]");
+    let submitting = false;
+    let savedApplicantId = "";
+    const showError = (message) => {
+      errorMessage.textContent = message;
+      errorMessage.style.display = "";
+    };
+    const setSubmitting = (value) => {
+      submitting = value;
+      submit.disabled = value || !!savedApplicantId;
+      closeButtons.forEach((button) => { button.disabled = value || !!savedApplicantId; });
+      retry.disabled = value;
+      if (!savedApplicantId) submit.textContent = value ? "Saving..." : "Create Applicant";
+    };
+    const finishIfConfirmed = async () => {
+      const loaded = await loadProductionApplicants(true);
+      if (!loaded || !productionApplicants.rows.some((row) => String(row.id) === savedApplicantId)) return false;
+      state.hrAdminManpowerSearch = "";
+      closeModal();
+      toast("Applicant added to the ATS.");
+      render();
+      return true;
+    };
+    formElement.onsubmit = async (event) => {
       event.preventDefault();
-      const form = new FormData(event.currentTarget);
+      if (submitting || savedApplicantId) return;
+      const form = new FormData(formElement);
       const name = String(form.get("name") || "").trim();
       const email = String(form.get("email") || "").trim();
       const position = String(form.get("position") || "").trim();
       const department = String(form.get("department") || "").trim();
       if (!name || !position || !department || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-        toast("Enter an applicant name, position, department, and valid email address.");
+        showError("Enter a full name, position, department, and valid email address.");
         return;
       }
       if (productionMode) {
         const user = productionApplicantManager();
-        const submit = event.currentTarget.querySelector('button[type="submit"]');
         if (!user || !window.MTProductionApplicants || typeof window.MTProductionApplicants.create !== "function") {
-          toast("An active Management or HR Admin account and the persistent applicant service are required.");
+          showError("Your session is no longer authorized. Sign in again with an active Management or HR Admin account.");
           return;
         }
-        const originalLabel = submit ? submit.textContent : "Create Applicant";
-        if (submit) {
-          submit.disabled = true;
-          submit.textContent = "Saving...";
-        }
-        return window.MTProductionApplicants.create({
-          name, email, phone:String(form.get("phone") || "").trim(), position, department
-        }).then((created) => {
-          if (!created || !created.id) throw new Error("The applicant could not be confirmed as saved.");
-          closeModal();
-          return loadProductionApplicants(true).then((loaded) => {
-            if (!loaded || !productionApplicants.rows.some((row) => row.id === created.id)) {
-              toast("Applicant was saved, but the ATS list could not confirm it. Use Retry before creating it again.");
-              return;
-            }
-            state.hrAdminManpowerSearch = "";
-            toast("Applicant added to the ATS.");
-            render();
+        setSubmitting(true);
+        errorMessage.textContent = "";
+        errorMessage.style.display = "none";
+        retry.style.display = "none";
+        try {
+          const created = await window.MTProductionApplicants.create({
+            name, email, phone:String(form.get("phone") || "").trim(), position, department
           });
-        }).catch((error) => {
-          if (submit) {
-            submit.disabled = false;
-            submit.textContent = originalLabel;
+          if (!created || !created.id) throw new Error("The applicant could not be confirmed as saved.");
+          savedApplicantId = String(created.id);
+          submit.textContent = "Confirming...";
+          if (!await finishIfConfirmed()) {
+            setSubmitting(false);
+            submit.textContent = "Saved - awaiting confirmation";
+            showError("The applicant was saved, but the list could not confirm it. Retry list confirmation before closing; do not submit again.");
+            retry.style.display = "";
           }
-          toast("Could not save applicant: " + (error && error.message ? error.message : "Please try again."));
-        });
+        } catch (error) {
+          setSubmitting(false);
+          if (savedApplicantId) {
+            submit.textContent = "Saved - awaiting confirmation";
+            retry.style.display = "";
+            showError("The applicant was saved, but the ATS list could not be refreshed. Retry list confirmation.");
+          } else if (error && error.code === "PERMISSION_DENIED") {
+            showError("Your account is not permitted to create applicants. Contact Management if you need access.");
+          } else if (error && (error.code === "AUTH_REQUIRED" || error.code === "AUTH_EXPIRED")) {
+            showError("Your session expired before the applicant could be saved. Sign in again, then retry.");
+          } else {
+            showError(error && error.message && /Enter an applicant/i.test(error.message)
+              ? error.message
+              : "Could not save the applicant. Check the required information and your connection, then try again.");
+          }
+        }
       }
       state.data.applicants.unshift({
         id:"APP-" + Date.now(), name, email, phone:String(form.get("phone") || "").trim(),
@@ -2205,6 +2240,20 @@
       });
       state.hrAdminManpowerSearch = "";
       saveDemo(); closeModal(); toast("Applicant added to the ATS."); render();
+    };
+    retry.onclick = async () => {
+      if (!savedApplicantId || submitting) return;
+      setSubmitting(true);
+      showError("Checking the saved applicant...");
+      try {
+        if (!await finishIfConfirmed()) {
+          showError("The saved applicant is still not visible in the ATS list. Retry again or contact an administrator; do not create a duplicate.");
+        }
+      } catch (error) {
+        showError("The applicant was saved, but the ATS list could not be refreshed. Retry list confirmation.");
+      } finally {
+        if ($("hr-admin-applicant-form")) setSubmitting(false);
+      }
     };
   }
   function manageHrAdminApplicant(id) {
