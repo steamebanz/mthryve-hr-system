@@ -1140,7 +1140,7 @@
       '</div><p class="mt-4 text-xs text-slate-500">Urgency and sourcing/interview stages are unavailable until their database contract is defined.</p>' +
       formActions(record ? 'Save requisition' : 'Create requisition') + '</form>');
   }
-
+  // shit
   function productionRequisitionsView() {
     var rows = production.requisitions.slice();
     var visible = pageRows(rows, 'requisitions');
