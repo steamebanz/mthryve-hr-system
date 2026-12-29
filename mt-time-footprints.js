@@ -7,6 +7,7 @@ var profileNameSequence=0,profileNameRequests={};
 var reports={rows:[],status:'idle',error:'',feedback:'',pending:false};
 var reportLoadSequence=0;
 var footprints={rows:[],names:{},status:'idle',error:'',page:0,pageSize:50,total:0,diagnostics:[]},footprintLoadSequence=0;
+var productionMode=window.MT_FRONTEND_MODE==='production',productionHost=null,stylesLoaded=false;
 var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
 function role(){var u=currentUser();return u?u.role:'';}
 function canManage(){return ['management','hr_admin','hr_intern'].indexOf(role())>=0;}
@@ -14,6 +15,11 @@ function canViewFootprints(){return ['management','hr_admin'].indexOf(role())>=0
 function canViewOwnFootprints(){return ['hr_intern','independent_contractor','intern'].indexOf(role())>=0;}
 function currentUser(){return window.MTAuth&&window.MTAuth.getUser?window.MTAuth.getUser():null;}
 function identity(u){return u?[u.id,u.role,u.status].join('|'):'';}
+function productionAuthAllowsRequests(){
+ if(!productionMode)return true;
+ var u=currentUser();
+ return !!(authReady&&u&&u.id&&u.status==='active');
+}
 function manilaDate(value){
  var date=value?new Date(value):new Date();if(Number.isNaN(date.getTime()))return '';
  var parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
@@ -24,8 +30,34 @@ function timestamp(value){
  var date=new Date(value);
  return Number.isNaN(date.getTime())?'Invalid timestamp':new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(date);
 }
-function canClock(u){return !!(u&&u.id&&u.role==='intern'&&u.status==='active');}
+function canClock(u){return !!(u&&u.id&&u.role==='intern'&&u.status==='active'&&productionAuthAllowsRequests());}
+function validAttendanceRecord(record){
+ if(!record||!record.id||!record.user_id||typeof record.attendance_date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(record.attendance_date))return false;
+ var date=new Date(record.attendance_date+'T00:00:00.000Z');
+ var timeIn=new Date(record.time_in);
+ if(Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==record.attendance_date||!record.time_in||Number.isNaN(timeIn.getTime()))return false;
+ if(record.time_out){
+  var timeOut=new Date(record.time_out);
+  if(Number.isNaN(timeOut.getTime())||timeOut<timeIn)return false;
+ }
+ if(record.rendered_hours!=null){
+  var hours=Number(record.rendered_hours);
+  if(record.rendered_hours===''||!Number.isFinite(hours)||hours<0)return false;
+ }
+ return true;
+}
+function isOpen(record){return !!(record&&!record.time_out);}
+function loadAssignedProfiles(userId){
+ if(!window.MTOICAssignedPersonnel||typeof window.MTOICAssignedPersonnel.load!=='function')return Promise.reject(new Error('Assigned personnel are unavailable.'));
+ return Promise.resolve().then(function(){return window.MTOICAssignedPersonnel.load(userId);}).then(function(profiles){
+  if(!Array.isArray(profiles))throw new Error('Assigned personnel returned an invalid response.');
+  return Array.from(new Set(profiles.filter(function(profile){
+   return profile&&profile.id&&profile.status==='active'&&['intern','independent_contractor'].indexOf(profile.role)>=0;
+  }).map(function(profile){return profile.id;})));
+ });
+}
 function service(){
+ if(!productionAuthAllowsRequests())throw new Error('An active authenticated account is required.');
  if(!window.MTDataService||typeof window.MTDataService.select!=='function'||typeof window.MTDataService.rpc!=='function')throw new Error('The authenticated data service is unavailable.');
  return window.MTDataService;
 }
@@ -57,65 +89,154 @@ function refreshProfileNames(ids,isCurrent){
   console.error('[Time Tracking] Unable to refresh linked profile names:',error);
  });
 }
-function refreshLive(){
- var u=currentUser(),key=identity(u),sequence=++loadSequence;
- live.attendance=[];live.ojt=[];live.profileNames={};live.profileNamesError='';live.attendanceError='';live.ojtError='';
- if(!u||!u.id||u.status!=='active'){
-  live.attendanceStatus='error';live.attendanceError='An active authenticated account is required.';
-  live.ojtStatus='error';live.ojtError=live.attendanceError;if(section==='time'||section==='hours')render();return Promise.resolve();
+function refreshLive(requested){
+ var loadAttendance=requested?requested.attendance===true:!productionMode||section==='time'||section==='reminders';
+ var loadOjt=requested?requested.ojt===true:!productionMode||section==='hours'||section==='reminders';
+ if(!productionAuthAllowsRequests()){
+  if(productionHost)render();
+  return Promise.resolve();
  }
- live.attendanceStatus='loading';
- var canReadOjt=canManage()||u.role==='intern';
- live.ojtStatus=canReadOjt?'loading':'unavailable';
+ var u=currentUser(),key=identity(u),sequence=++loadSequence;
+ if(loadAttendance){live.attendance=[];live.attendanceError='';}
+ if(loadOjt){live.ojt=[];live.ojtError='';}
+ live.profileNames={};live.profileNamesError='';
+ if(!u||!u.id||u.status!=='active'){
+  if(loadAttendance){live.attendanceStatus='error';live.attendanceError='An active authenticated account is required.';}
+  if(loadOjt){live.ojtStatus='error';live.ojtError='An active authenticated account is required.';}
+  if(section==='time'||section==='hours'||section==='reminders')render();return Promise.resolve();
+ }
+ var canReadOjt=canManage()||u.role==='intern'||u.role==='oic';
+ if(loadAttendance)live.attendanceStatus='loading';
+ if(loadOjt)live.ojtStatus=canReadOjt?'loading':'unavailable';
  if(section==='time'||section==='hours'||section==='reminders')render();
  function current(){return sequence===loadSequence&&identity(currentUser())===key;}
+ var assignedProfiles=u.role==='oic'&&(loadAttendance||loadOjt)?loadAssignedProfiles(u.id):null;
  var attendanceOptions={columns:'id,user_id,attendance_date,time_in,time_out,rendered_hours',order:[{column:'attendance_date',ascending:false},{column:'id',ascending:true}]};
  if(!canManage()&&u.role!=='oic')attendanceOptions.filters=[{column:'user_id',value:u.id}];
- var attendance;
- if(u.role==='oic'){
-  live.attendance=[];
-  live.attendanceStatus='ready';
-  if(section==='time'||section==='hours'||section==='reminders')render();
-  attendance=Promise.resolve();
- }else{
+ var attendance=Promise.resolve();
+ if(loadAttendance&&u.role==='oic'){
+  attendance=assignedProfiles.then(function(ids){
+   if(!current()||!ids.length)return [];
+   var options={columns:attendanceOptions.columns,order:attendanceOptions.order,filters:[{column:'user_id',operator:'in',value:ids}]};
+   return readPages('attendance',options).then(function(rows){
+    if(rows.some(function(row){return ids.indexOf(row.user_id)<0;}))throw new Error('Attendance query returned records outside assigned personnel.');
+    return rows;
+   });
+  }).then(function(rows){
+   if(current()){live.attendance=rows;live.attendanceStatus='ready';if(section==='time'||section==='hours'||section==='reminders')render();}
+  }).catch(function(error){
+   if(current()){live.attendanceStatus='error';live.attendanceError=error.message||'Assigned attendance could not be loaded.';if(section==='time'||section==='hours'||section==='reminders')render();}
+  });
+ }else if(loadAttendance){
   attendance=readPages('attendance',attendanceOptions).then(function(rows){
    if(current()){live.attendance=rows;live.attendanceStatus='ready';if(section==='time'||section==='hours'||section==='reminders')render();}
   },function(error){
    if(current()){live.attendanceStatus='error';live.attendanceError=error.message||'Attendance could not be loaded.';if(section==='time'||section==='hours'||section==='reminders')render();}
   });
  }
- var ojt=canReadOjt?readPages('ojt_masterlist',{columns:'id,profile_id,name,status,required_hours,rendering_hours',order:{column:'id',ascending:true},filters:u.role==='intern'?[{column:'profile_id',value:u.id}]:undefined}).then(function(rows){
+ var ojtOptions={columns:'id,profile_id,name,status,required_hours,rendering_hours',order:{column:'id',ascending:true}};
+ if(u.role==='intern')ojtOptions.filters=[{column:'profile_id',value:u.id}];
+ var ojt=Promise.resolve();
+ if(loadOjt&&u.role==='oic'){
+  ojt=assignedProfiles.then(function(ids){
+   if(!current()||!ids.length)return [];
+   ojtOptions.filters=[{column:'profile_id',operator:'in',value:ids}];
+   return readPages('ojt_masterlist',ojtOptions).then(function(rows){
+    if(rows.some(function(row){return ids.indexOf(row.profile_id)<0;}))throw new Error('OJT query returned records outside assigned personnel.');
+    return rows;
+   });
+  }).then(function(rows){
+   if(current()){live.ojt=rows;live.ojtStatus='ready';if(section==='time'||section==='hours'||section==='reminders')render();}
+  },function(error){
+   if(current()){live.ojtStatus='error';live.ojtError=error.message||'Assigned OJT progress could not be loaded.';if(section==='time'||section==='hours'||section==='reminders')render();}
+  });
+ }else if(loadOjt&&canReadOjt){
+  ojt=readPages('ojt_masterlist',Object.assign({},ojtOptions,{filters:ojtOptions.filters})).then(function(rows){
   if(current()){live.ojt=rows;live.ojtStatus='ready';if(section==='time'||section==='hours'||section==='reminders')render();}
  },function(error){
   if(current()){live.ojtStatus='error';live.ojtError=error.message||'OJT progress could not be loaded.';if(section==='time'||section==='hours'||section==='reminders')render();}
- }):Promise.resolve();
+  });
+ }
  return Promise.all([attendance,ojt]).then(function(){
   if(!current())return;
-  var ids=live.attendance.map(function(row){return row.user_id;})
-   .concat(live.ojt.map(function(row){return row.profile_id;}));
+  var ids=(loadAttendance?live.attendance.map(function(row){return row.user_id;}):[])
+   .concat(loadOjt?live.ojt.map(function(row){return row.profile_id;}):[]);
   return refreshProfileNames(ids,current);
  }).then(function(){
   if(current()&&(section==='time'||section==='hours'||section==='reminders'))render();
  });
 }
+function ensureClockReport(kind,u,body,key,version){
+ var type=kind==='in'?'SOD':'EOD',date=manilaDate();
+ return Promise.resolve().then(function(){
+  if(identity(currentUser())!==key||version!==sessionVersion)throw new Error('The active session changed before the daily report was saved.');
+  return service().select('daily_reports',{
+   columns:'id,user_id,report_date,report_type,body,status',
+   filters:[{column:'user_id',value:u.id},{column:'report_date',value:date},{column:'report_type',value:type}]
+  });
+ }).then(function(result){
+  if(identity(currentUser())!==key||version!==sessionVersion)return null;
+  if(!result||!Array.isArray(result.data))throw new Error('The daily report check returned an invalid response.');
+  if(result.data.length>1)throw new Error('Multiple '+type+' reports exist for today. Contact HR before clocking.');
+  if(result.data.length){
+   var existing=result.data[0];
+   if(existing.user_id!==u.id||existing.report_date!==date||existing.report_type!==type||!existing.id||!String(existing.body||'').trim()){
+    throw new Error('The existing '+type+' report is incomplete. Contact HR before clocking.');
+   }
+   if(existing.status==='needs_revision')throw new Error('Your existing '+type+' report needs revision before clocking.');
+   return existing;
+  }
+  return service().insert('daily_reports',{
+   user_id:u.id,report_date:date,report_type:type,body:body,status:'submitted'
+  },{returning:'id,user_id,report_date,report_type,body,status',single:true}).then(function(saved){
+   if(identity(currentUser())!==key||version!==sessionVersion)return null;
+   if(!saved||!saved.data||!saved.data.id||saved.data.user_id!==u.id||
+      saved.data.report_date!==date||saved.data.report_type!==type){
+    throw new Error('The '+type+' report could not be confirmed as saved.');
+   }
+   if(reports.status==='ready'&&!reports.rows.some(function(row){return row.id===saved.data.id;}))reports.rows.unshift(saved.data);
+   return saved.data;
+  });
+ });
+}
 function clockAction(kind){
  var u=currentUser();
- if(!canClock(u)||live.pending||live.attendanceStatus!=='ready')return Promise.resolve();
- var open=live.attendance.some(function(a){return a.user_id===u.id&&!a.time_out;});
- var todayRecord=live.attendance.some(function(a){return a.user_id===u.id&&a.attendance_date===manilaDate();});
- if((kind==='in'&&(open||todayRecord))||(kind==='out'&&!open))return Promise.resolve();
- var key=identity(u),version=sessionVersion;live.pending=true;live.feedback='';render();
- return Promise.resolve().then(function(){return service().rpc(kind==='in'?'intern_time_in':'intern_time_out');}).then(function(result){
+ if(!canClock(u)||live.pending||live.attendanceStatus!=='ready'||['in','out'].indexOf(kind)<0)return Promise.resolve();
+ var mine=live.attendance.filter(function(a){return a.user_id===u.id;}),openRows=mine.filter(isOpen);
+ var open=openRows.filter(validAttendanceRecord);
+ var todayRecord=mine.some(function(a){return a.attendance_date===manilaDate();});
+ var invalidOpen=openRows.length>1||openRows.some(function(a){return !validAttendanceRecord(a);});
+ if(invalidOpen||openRows.length>1){
+  live.feedback='Error: An incomplete or conflicting open attendance record needs HR review before clocking.';
+  if(section==='time'||section==='hours')render();
+  return Promise.resolve();
+ }
+ if((kind==='in'&&(openRows.length||todayRecord))||(kind==='out'&&open.length!==1))return Promise.resolve();
+ var reportType=kind==='in'?'SOD':'EOD';
+ var reportInput=document.getElementById(kind==='in'?'mtTfSod':'mtTfEod');
+ var reportBody=reportInput?String(reportInput.value||'').trim():'';
+ if(!reportBody){
+  live.feedback='Error: Enter a '+(kind==='in'?'start-of-day':'end-of-day')+' report before '+(kind==='in'?'Time In.':'Time Out.');
+  if(section==='time'||section==='hours')render();
+  return Promise.resolve();
+ }
+ var key=identity(u),version=sessionVersion,reportSaved=false;live.pending=true;live.feedback='';render();
+ return ensureClockReport(kind,u,reportBody,key,version).then(function(report){
+  if(identity(currentUser())!==key||version!==sessionVersion)return null;
+  reportSaved=!!report;
+  return service().rpc(kind==='in'?'intern_time_in':'intern_time_out');
+ }).then(function(result){
   if(identity(currentUser())!==key||version!==sessionVersion)return;
-  if(!result||!result.data||!result.data.id||result.data.user_id!==u.id||!result.data.time_in||
+  if(!result||!result.data||result.data.user_id!==u.id||!validAttendanceRecord(result.data)||
      (kind==='in'&&result.data.time_out)||(kind==='out'&&!result.data.time_out)){
    throw new Error('The attendance operation returned no valid record. Refresh to check its status.');
   }
   live.feedback=kind==='in'?'Time In recorded.':'Time Out recorded.';
-  if(identity(currentUser())===key&&version===sessionVersion)return refreshLive();
+  if(identity(currentUser())===key&&version===sessionVersion)return refreshLive({attendance:true,ojt:true});
  }).catch(function(error){
   if(identity(currentUser())!==key||version!==sessionVersion)return;
-  live.feedback='Error: '+(error.message||'Attendance could not be recorded.');if(section==='time'||section==='hours')render();
+  live.feedback='Error: '+(reportSaved?'The '+reportType+' report was saved, but attendance was not recorded. Retry to reuse the report. ':'')+
+   (error.message||'Attendance could not be recorded.');if(section==='time'||section==='hours')render();
  }).then(function(){
   if(identity(currentUser())===key&&version===sessionVersion){live.pending=false;if(section==='time'||section==='hours'||section==='reminders')render();}
  });
@@ -124,11 +245,12 @@ function badge(v){
  var c='mt-tf-badge';if(/Late|Overdue|Missing|Incomplete|High|Rejected/.test(v))c+=' danger';else if(/Pending|Timed In|Nearing|Submitted|Active|Medium/.test(v))c+=' warn';else if(/Timed Out|Completed|Reviewed|Resolved|Acknowledged|Low|On time/.test(v))c+=' ok';return '<span class="'+c+'">'+esc(v)+'</span>';
 }
 function render(){
- var host=document.getElementById('tab-timetracking-content');if(!host)return;
+ var host=productionHost||document.getElementById('tab-timetracking-content');if(!host)return;
  var contractor=role()==='independent_contractor';
  var intern=role()==='intern';
- if((contractor&&['time','footprints'].indexOf(section)<0)||(intern&&['time','reports','footprints'].indexOf(section)<0))section='time';
- host.innerHTML='<div class="mb-4"><h1 class="text-xl font-extrabold text-slate-900">'+(contractor?'Time Tracking':intern?'Time Tracking / Rendered Hours':'Time Tracking & Footprints')+'</h1><p class="text-xs text-slate-500">'+(contractor?'Your attendance and rendered hours.':intern?'Your attendance, rendered hours, and daily reports.':'Intern attendance, rendered hours, SOD/EOD reports, activity logs, and reminders.')+'</p></div>'+
+ if((contractor&&['time','footprints'].indexOf(section)<0)||(!productionMode&&intern&&['time','reports','footprints'].indexOf(section)<0))section='time';
+ var ojtProgressPage=section==='hours'&&(intern||role()==='oic');
+ host.innerHTML='<div class="mb-4"><h1 class="text-xl font-extrabold text-slate-900">'+(ojtProgressPage?(intern?'My OJT Progress':'Assigned OJT Progress'):contractor?'Time Tracking':intern?'Time Tracking / Rendered Hours':'Time Tracking & Footprints')+'</h1><p class="text-xs text-slate-500">'+(ojtProgressPage?(intern?'Your own OJT record and persisted rendered hours.':'Rendered hours for OIC-assigned personnel.'):contractor?'Your attendance and rendered hours.':intern?'Your attendance, rendered hours, and daily reports.':'Intern attendance, rendered hours, SOD/EOD reports, activity logs, and reminders.')+'</p></div>'+
  '<div class="mt-tf-card p-3 mb-4"><div class="mt-tf-tabs">'+
  (contractor?
  [['time','My Attendance / Rendered Hours'],['footprints','My Footprints']]:
@@ -143,7 +265,7 @@ function render(){
  [['time','Time Tracking'],['hours','Rendered Hours'],['reports','SOD / EOD'],['reminders','Reminders']]))))).map(function(x){return '<button class="mt-tf-tab '+(section===x[0]?'active':'')+'" data-tf-section="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div></div>'+
  '<div id="mtTfSection" class="mt-tf-card p-4"></div>'+
  '<div id="mtTfModal" class="mt-tf-modal hidden"><div class="mt-tf-dialog"><div class="mt-tf-modal-head"><div><h2 id="mtTfModalTitle" class="font-bold text-sm"></h2><p id="mtTfModalSub" class="text-[10px] text-slate-500"></p></div><button id="mtTfModalClose" class="mt-tf-btn">&times;</button></div><div id="mtTfModalBody" class="mt-tf-modal-body"></div></div></div>';
- document.querySelectorAll('[data-tf-section]').forEach(function(b){b.onclick=function(){section=b.dataset.tfSection;if(section==='reports')refreshReports();else if(section==='footprints')refreshFootprints();else if(section==='reminders')refreshReminders();else render();};});
+ document.querySelectorAll('[data-tf-section]').forEach(function(b){b.onclick=function(){section=b.dataset.tfSection;if(productionMode){render();loadProductionSection();}else if(section==='reports')refreshReports();else if(section==='footprints')refreshFootprints();else if(section==='reminders')refreshReminders();else render();};});
  document.getElementById('mtTfModalClose').onclick=closeModal;document.getElementById('mtTfModal').onclick=function(e){if(e.target.id==='mtTfModal')closeModal();};
  renderSection();
 }
@@ -151,7 +273,12 @@ function render(){
 function modal(title,sub,body){document.getElementById('mtTfModalTitle').textContent=title;document.getElementById('mtTfModalSub').textContent=sub||'';document.getElementById('mtTfModalBody').innerHTML=body;document.getElementById('mtTfModal').classList.remove('hidden');}
 function closeModal(){document.getElementById('mtTfModal').classList.add('hidden');}
 function table(headers,rows){return rows.length?' <div class="overflow-x-auto"><table class="mt-tf-table"><thead><tr>'+headers.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'<div class="mt-tf-empty">No records match the current filters.</div>'; }
-function renderSection(){var h=document.getElementById('mtTfSection');if(!h)return;if(section==='time')renderLiveTime(h);else if(section==='hours')renderLiveHours(h);else if(section==='reports')renderReports(h);else if(section==='footprints')renderFootprints(h);else renderReminders(h);}
+function renderSection(){
+ var h=document.getElementById('mtTfSection');if(!h)return;
+ if(productionMode&&!authReady){h.innerHTML='<div class="mt-tf-empty" role="status">Checking authentication…</div>';return;}
+ if(productionMode&&!productionAuthAllowsRequests()){h.innerHTML='<div class="mt-tf-empty" role="alert">An active authenticated account is required.</div>';return;}
+ if(section==='time')renderLiveTime(h);else if(section==='hours')renderLiveHours(h);else if(section==='reports')renderReports(h);else if(section==='footprints')renderFootprints(h);else renderReminders(h);
+}
 
 function liveName(id){
  return live.profileNames[id]||id;
@@ -167,14 +294,23 @@ function renderLiveTime(h){
   document.getElementById('mtTfRefresh').onclick=refreshLive;return;
  }
  var u=currentUser(),mine=u?live.attendance.filter(function(a){return a.user_id===u.id;}):[];
- var open=mine.find(function(a){return !a.time_out;}),todayRecord=mine.find(function(a){return a.attendance_date===manilaDate();});
- var disabledIn=live.pending||!!open||!!todayRecord,disabledOut=live.pending||!open;
+ var openRows=mine.filter(isOpen),validOpen=openRows.filter(validAttendanceRecord);
+ var open=validOpen.length===1&&openRows.length===1?validOpen[0]:null;
+ var invalidOpen=openRows.some(function(a){return !validAttendanceRecord(a);});
+ var todayRecord=mine.some(function(a){return a.attendance_date===manilaDate();});
+ var disabledIn=live.pending||!!openRows.length||!!todayRecord,disabledOut=live.pending||!open||invalidOpen;
  var todayRows=live.attendance.filter(function(a){return a.attendance_date===manilaDate();});
+ var reportType=openRows.length?'EOD':'SOD',reportId=reportType==='EOD'?'mtTfEod':'mtTfSod';
  var buttonStyle='display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line,#e2e8f0);background:var(--card,#fff);color:var(--ink,#0f172a);border-radius:.55rem;padding:.48rem .75rem;font-size:.72rem;font-weight:800;';
+ var clockControls=canClock(u)?'<div class="mt-tf-card p-4 mb-4"><p class="text-xs mb-3">'+(invalidOpen?'An incomplete attendance record needs HR review. Clock actions are disabled.':open?'Open session: '+esc(timestamp(open.time_in)):todayRecord?'Today’s session is complete. Time In and Time Out are disabled for today.':'No open session.')+'</p>'+
+  (invalidOpen?'<p class="text-xs text-rose-700" role="alert">Refresh attendance or contact HR before clocking again.</p>':'')+
+  '<label class="mt-tf-field mb-3">'+(reportType==='SOD'?'SOD report':'EOD report')+'<textarea id="'+reportId+'" required '+((reportType==='SOD'?disabledIn:disabledOut)?'disabled':'')+' placeholder="'+(reportType==='SOD'?'Describe your start-of-day plan':'Summarize completed work')+'"></textarea></label>'+
+  '<div class="flex gap-2" style="display:flex;gap:.5rem"><button type="button" id="mtTfTimeIn" class="mt-tf-btn primary" style="'+buttonStyle+'background:var(--acc,#10b981);color:var(--onacc,#fff);border-color:var(--acc,#10b981);'+(disabledIn?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledIn?'disabled':'')+'>Time In</button><button type="button" id="mtTfTimeOut" class="mt-tf-btn" style="'+buttonStyle+(disabledOut?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledOut?'disabled':'')+'>Time Out</button></div></div>':'';
  h.innerHTML=profileNameNotice()+'<div class="mt-tf-grid mb-4"><div class="mt-tf-stat"><strong>'+live.attendance.filter(function(a){return !a.time_out;}).length+'</strong><span>Open sessions</span></div><div class="mt-tf-stat"><strong>'+todayRows.length+'</strong><span>Today&apos;s attendance</span></div><div class="mt-tf-stat"><strong>'+todayRows.filter(function(a){return !!a.time_out;}).length+'</strong><span>Completed today</span></div><div class="mt-tf-stat"><strong>'+live.attendance.length+'</strong><span>Attendance records</span></div></div>'+
  '<div class="mt-tf-toolbar mb-4"><div><h2 class="font-bold text-sm">Attendance history</h2><p class="text-xs text-slate-500">Timestamps shown in Philippine time. Records are provided by Supabase.</p></div><button id="mtTfRefresh" class="mt-tf-btn" '+(live.pending?'disabled':'')+'>Refresh</button></div>'+
  (live.feedback?'<p role="'+(live.feedback.indexOf('Error:')===0?'alert':'status')+'" class="text-xs mb-3">'+esc(live.feedback)+'</p>':'')+
- (canClock(u)?'<div class="mt-tf-card p-4 mb-4"><p class="text-xs mb-3">'+(open?'Open session: '+esc(timestamp(open.time_in)):todayRecord?'Today’s session is complete. Time In and Time Out are disabled for today.':'No open session.')+'</p><div class="flex gap-2" style="display:flex;gap:.5rem"><button type="button" id="mtTfTimeIn" class="mt-tf-btn primary" style="'+buttonStyle+'background:var(--acc,#10b981);color:var(--onacc,#fff);border-color:var(--acc,#10b981);'+(disabledIn?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledIn?'disabled':'')+'>Time In</button><button type="button" id="mtTfTimeOut" class="mt-tf-btn" style="'+buttonStyle+(disabledOut?'opacity:.55;cursor:not-allowed;':'cursor:pointer;')+'" '+(disabledOut?'disabled':'')+'>Time Out</button></div></div>':'')+
+ clockControls+
+ (u&&u.role==='independent_contractor'?'<p class="text-xs mb-3" role="status">Attendance is read-only for this role because no contractor clock operation is available in the supported service.</p>':'')+
  '<div class="mt-tf-controls mb-3"><input id="mtAttSearch" class="mt-tf-input" placeholder="'+(u&&u.role==='independent_contractor'?'Search attendance':'Search intern name or profile ID')+'"><select id="mtAttStatus" class="mt-tf-select"><option value="">All statuses</option><option value="open">Timed In</option><option value="closed">Timed Out</option></select><input id="mtAttFrom" type="date" class="mt-tf-input"><input id="mtAttTo" type="date" class="mt-tf-input"></div><div id="mtAttRows"></div>';
  document.getElementById('mtTfRefresh').onclick=refreshLive;
  var inButton=document.getElementById('mtTfTimeIn'),outButton=document.getElementById('mtTfTimeOut');
@@ -182,9 +318,10 @@ function renderLiveTime(h){
  if(outButton)outButton.onclick=function(){return clockAction('out');};
  function draw(){
   var q=document.getElementById('mtAttSearch').value.toLowerCase(),status=document.getElementById('mtAttStatus').value,from=document.getElementById('mtAttFrom').value,to=document.getElementById('mtAttTo').value;
-  var rows=live.attendance.filter(function(a){return (!q||String(liveName(a.user_id)).toLowerCase().indexOf(q)>=0||String(a.user_id).toLowerCase().indexOf(q)>=0)&&(!status||(status==='open'?!a.time_out:!!a.time_out))&&(!from||a.attendance_date>=from)&&(!to||a.attendance_date<=to);});
+  var rows=live.attendance.filter(function(a){return (!q||String(liveName(a.user_id)).toLowerCase().indexOf(q)>=0||String(a.user_id).toLowerCase().indexOf(q)>=0)&&(!status||(status==='open'?isOpen(a):!isOpen(a)))&&(!from||a.attendance_date>=from)&&(!to||a.attendance_date<=to);});
   document.getElementById('mtAttRows').innerHTML=table([u&&u.role==='independent_contractor'?'Profile ID':'Intern / Profile ID','Attendance date','Time In','Time Out','Rendered hours','Status'],rows.map(function(a){
-   return '<tr><td>'+esc(liveName(a.user_id))+'</td><td>'+esc(a.attendance_date)+'</td><td>'+esc(timestamp(a.time_in))+'</td><td>'+esc(timestamp(a.time_out))+'</td><td>'+esc(a.rendered_hours==null?'—':a.rendered_hours)+'</td><td>'+badge(a.time_out?'Timed Out':'Timed In')+'</td></tr>';
+   var statusLabel=validAttendanceRecord(a)?(isOpen(a)?'Timed In':'Timed Out'):'Invalid record';
+   return '<tr><td>'+esc(liveName(a.user_id))+'</td><td>'+esc(a.attendance_date||'—')+'</td><td>'+esc(timestamp(a.time_in))+'</td><td>'+esc(timestamp(a.time_out))+'</td><td>'+esc(a.rendered_hours==null?'—':a.rendered_hours)+'</td><td>'+badge(statusLabel)+'</td></tr>';
   }));
  }
  ['mtAttSearch','mtAttStatus','mtAttFrom','mtAttTo'].forEach(function(id){var el=document.getElementById(id);el.oninput=draw;el.onchange=draw;});draw();
@@ -212,9 +349,10 @@ function renderLiveHours(h){
  ['mtHoursSearch','mtHoursStatus'].forEach(function(id){var el=document.getElementById(id);el.oninput=draw;el.onchange=draw;});draw();
 }
 
-function canReviewReports(u){return !!(u&&u.id&&u.status==='active'&&['management','hr_admin','hr_intern'].indexOf(u.role)>=0);}
+function canReviewReports(u){return !!(u&&u.id&&u.status==='active'&&['management','hr_admin','hr_intern'].indexOf(u.role)>=0&&productionAuthAllowsRequests());}
 function reportRender(){if(section==='reports'||section==='reminders')render();}
 function refreshReports(){
+ if(!productionAuthAllowsRequests()){if(productionHost)render();return Promise.resolve();}
  if(reports.pending){reportRender();return Promise.resolve();}
  var u=currentUser(),key=identity(u),sequence=++reportLoadSequence;
  reports.rows=[];reports.error='';
@@ -338,6 +476,7 @@ function openReportDetail(r){
 }
 
 function refreshFootprints(){
+ if(!productionAuthAllowsRequests()){if(productionHost)render();return Promise.resolve();}
  var u=currentUser(),key=identity(u),sequence=++footprintLoadSequence;
  footprints.rows=[];footprints.names={};footprints.error='';
  if(!u||!u.id||u.status!=='active'||(!canViewFootprints()&&!canViewOwnFootprints())){
@@ -405,7 +544,8 @@ function renderFootprints(h){
  ['mtFootSearch','mtFootUser','mtFootRole','mtFootModule','mtFootResult','mtFootFrom','mtFootTo'].forEach(function(id){var el=document.getElementById(id);el.oninput=draw;el.onchange=draw;});draw();
 }
 function refreshReminders(){
- var a=refreshLive(),b=refreshReports();
+ if(!productionAuthAllowsRequests()){if(productionHost)render();return Promise.resolve();}
+ var a=refreshLive({attendance:true,ojt:true}),b=refreshReports();
  return Promise.all([a,b]);
 }
 function renderReminders(h){
@@ -442,10 +582,62 @@ function renderReminders(h){
  document.getElementById('mtReminderRefresh').onclick=refreshReminders;
 }
 
+function loadStyles(){
+ if(stylesLoaded)return;
+ stylesLoaded=true;
+ var css=document.createElement('link');css.rel='stylesheet';
+ css.href=(productionMode?'../':'')+'mt-time-footprints.css?v=6';
+ document.head.appendChild(css);
+}
+function loadProductionSection(){
+ if(!productionHost)return Promise.resolve();
+ if(!authReady||!productionAuthAllowsRequests()){render();return Promise.resolve();}
+ if(section==='time')return refreshLive({attendance:true,ojt:false});
+ if(section==='hours')return refreshLive({attendance:false,ojt:true});
+ if(section==='reports')return refreshReports();
+ if(section==='footprints')return refreshFootprints();
+ if(section==='reminders')return refreshReminders();
+ return Promise.resolve();
+}
+function mountProduction(target,initialSection){
+ if(!productionMode||!target)return false;
+ productionHost=target;
+ if(['time','hours','reports','footprints','reminders'].indexOf(initialSection)>=0)section=initialSection;
+ loadStyles();
+ render();
+ loadProductionSection();
+ return true;
+}
+function unmountProduction(target){
+ if(!target||productionHost===target)productionHost=null;
+}
+window.MTTimeFootprints=Object.freeze({
+ mount:mountProduction,
+ unmount:unmountProduction,
+ refresh:function(){return productionMode?loadProductionSection():refreshLive();}
+});
+
 var booted=false,activeKey='',authReady=false;
 function boot(){
  if(booted)return;booted=true;
- var css=document.createElement('link');css.rel='stylesheet';css.href='mt-time-footprints.css?v=1';document.head.appendChild(css);
+ loadStyles();
+ if(productionMode){
+  if(window.MTAuth&&typeof window.MTAuth.onAuthStateChange==='function'){
+   window.MTAuth.onAuthStateChange(function(auth){
+    authReady=!!(auth&&auth.initialized);
+    var key=identity(auth&&auth.user);
+    if(key!==sessionKey){
+     sessionKey=key;sessionVersion++;loadSequence++;reportLoadSequence++;footprintLoadSequence++;activeKey='';
+     live.attendance=[];live.ojt=[];live.attendanceStatus='idle';live.ojtStatus='idle';live.feedback='';live.pending=false;
+     reports.rows=[];reports.status='idle';reports.error='';reports.feedback='';reports.pending=false;
+     footprints.rows=[];footprints.names={};footprints.status='idle';footprints.error='';
+    }
+    if(!productionHost)return;
+    loadProductionSection();
+   });
+  }
+  return;
+ }
  var main=document.querySelector('main');if(!main)return;
  var host=document.getElementById('tab-timetracking-content'),created=!host;if(!host){host=document.createElement('section');host.id='tab-timetracking-content';host.className='tab-content space-y-6 hidden';main.appendChild(host);}
  function activate(){

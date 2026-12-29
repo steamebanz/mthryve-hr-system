@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'mt-time-footprints.js'), 'utf8');
 const serviceSource = fs.readFileSync(path.join(__dirname, '..', 'mt-data-service.js'), 'utf8');
 const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const productionIndexSource = fs.readFileSync(path.join(__dirname, '..', 'frontend-only', 'index.html'), 'utf8');
+const frontendSource = fs.readFileSync(path.join(__dirname, '..', 'frontend only', 'app.js'), 'utf8');
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
 
 function createPage(role = 'intern', options = {}) {
@@ -111,6 +113,14 @@ function createPage(role = 'intern', options = {}) {
       getUser: () => user,
       onAuthStateChange(listener) { authListener = listener; listener({ user, initialized }); }
     },
+    MT_FRONTEND_MODE: options.production ? 'production' : undefined,
+    MTOICAssignedPersonnel: {
+      async load(userId) {
+        calls.push({ type: 'assigned', userId });
+        if (options.failAssignments) throw new Error('Assignment read denied');
+        return options.assignedProfiles || [{ id: 'assigned-1', role: 'intern', status: 'active' }];
+      }
+    },
     MTDataService: {
       async logActivity(event) { calls.push({ type: 'activity', event }); },
       async select(table, query) {
@@ -132,8 +142,9 @@ function createPage(role = 'intern', options = {}) {
           footprintRows.unshift({ ...record, id: 'footprint-new', actor_id: user.id, created_at: '2026-01-01T01:00:00Z' });
           return { data: null, error: null };
         }
-        reportRows.unshift({ ...record, id: 'report-new', created_at: '2026-01-01T01:00:00Z' });
-        return { data: { id: 'report-new' }, error: null };
+        const saved = { ...record, id: 'report-new', created_at: '2026-01-01T01:00:00Z' };
+        reportRows.unshift(saved);
+        return { data: saved, error: null };
       },
       async rpc(name, ...args) {
         calls.push({ type: 'rpc', name, args });
@@ -168,6 +179,12 @@ function createPage(role = 'intern', options = {}) {
   });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   async function open() { window.switchTab('timetracking'); await settle(); }
+  async function clock(kind, body = 'Test daily report') {
+    const report = elements.get(kind === 'in' ? 'mtTfSod' : 'mtTfEod');
+    if (report) report.value = body;
+    const button = elements.get(kind === 'in' ? 'mtTfTimeIn' : 'mtTfTimeOut');
+    return button && button.onclick();
+  }
   function button(id) { return elements.get(id); }
   function section(name) { const el = button('section-' + name); assert.ok(el); el.onclick(); }
   function changeUser(next, ready = true) { user = next; initialized = ready; authListener({ user, initialized }); }
@@ -176,7 +193,7 @@ function createPage(role = 'intern', options = {}) {
     const target = elements.get('tab-timetracking-content');
     if (target) target.classList.remove('hidden');
   }
-  return { window, host, calls, rows, reportRows, footprintRows, logs, open, settle, button, section, changeUser, guardActivate, boot: () => boot() };
+  return { window, host, calls, rows, reportRows, footprintRows, logs, open, settle, button, clock, section, changeUser, guardActivate, boot: () => boot() };
 }
 
 test('active intern Time In and Time Out use server RPCs and display rendered attendance hours', async () => {
@@ -189,14 +206,14 @@ test('active intern Time In and Time Out use server RPCs and display rendered at
   assert.equal(page.button('mtTfTimeOut').disabled, true);
   await page.button('mtTfTimeOut').click();
   assert.equal(page.calls.filter(call => call.type === 'rpc').length, 0);
-  await page.button('mtTfTimeIn').click();
+  await page.clock('in');
   assert.equal(page.calls.filter(call => call.type === 'rpc')[0].name, 'intern_time_in');
   assert.deepEqual(page.calls.filter(call => call.type === 'rpc')[0].args, []);
   assert.equal(page.button('mtTfTimeIn').disabled, true);
   assert.equal(page.button('mtTfTimeOut').disabled, false);
   assert.match(page.button('mtAttRows').innerHTML, /Jan 1, 2026, 09:00:00 AM/);
   assert.equal(page.button('mtTfTimeOut').tagName, 'BUTTON');
-  await page.button('mtTfTimeOut').click();
+  await page.clock('out');
   assert.equal(page.calls.filter(call => call.type === 'rpc')[1].name, 'intern_time_out');
   assert.deepEqual(page.calls.filter(call => call.type === 'rpc')[1].args, []);
   assert.equal(page.button('mtTfTimeIn').disabled, true);
@@ -213,7 +230,7 @@ test('open prior-day session permits only Time Out; completed today prevents ano
   await open.open();
   assert.equal(open.button('mtTfTimeIn').disabled, true);
   assert.equal(open.button('mtTfTimeOut').disabled, false);
-  await open.button('mtTfTimeOut').onclick();
+  await open.clock('out');
   assert.equal(open.button('mtTfTimeIn').disabled, false);
   const completed = createPage('intern', { attendance: [{ id: 'today', user_id: 'user-1', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: '2026-01-01T02:00:00Z' }] });
   await completed.open();
@@ -244,18 +261,24 @@ test('role-specific controls and queries respect the attendance and OJT access c
     assert.equal(!!page.button('mtTfTimeOut'), role === 'intern', role);
     const attendance = page.calls.find(call => call.table === 'attendance');
     if (role === 'oic') {
-      assert.equal(attendance, undefined, 'OIC must not receive an unscoped attendance read');
+      assert.ok(attendance, 'OIC should read assigned attendance only');
+      assert.deepEqual(JSON.parse(JSON.stringify(attendance.query.filters)), [
+        { column: 'user_id', operator: 'in', value: ['assigned-1'] }
+      ]);
     } else {
       assert.equal(attendance.query.order[0].column, 'attendance_date');
       assert.equal(attendance.query.order[0].ascending, false);
       assert.equal(!!attendance.query.filters, ['intern', 'independent_contractor'].includes(role));
     }
     const ojt = page.calls.find(call => call.table === 'ojt_masterlist');
-    assert.equal(!!ojt, !['oic', 'independent_contractor'].includes(role));
+    assert.equal(!!ojt, role !== 'independent_contractor');
     if (role === 'intern') assert.equal(ojt.query.filters[0].value, 'user-1');
     if (role === 'oic') {
+      assert.deepEqual(JSON.parse(JSON.stringify(ojt.query.filters)), [
+        { column: 'profile_id', operator: 'in', value: ['assigned-1'] }
+      ]);
       page.section('hours');
-      assert.match(page.button('mtTfSection').innerHTML, /unavailable for your role/);
+      assert.match(page.button('mtTfSection').innerHTML, /OJT progress/);
     }
   }
   const inactive = createPage('intern', { status: 'inactive' });
@@ -264,6 +287,214 @@ test('role-specific controls and queries respect the attendance and OJT access c
   assert.equal(inactive.button('mtTfTimeOut'), undefined);
   assert.equal(inactive.calls.length, 0);
   assert.match(inactive.button('mtTfSection').innerHTML, /active authenticated account/);
+});
+
+test('OIC attendance and OJT reads are scoped to active assigned profile IDs', async () => {
+  const page = createPage('oic', {
+    assignedProfiles: [{ id: 'assigned-profile', role: 'intern', status: 'active' }],
+    attendance: [
+      { id: 'assigned-attendance', user_id: 'assigned-profile', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null },
+      { id: 'other-attendance', user_id: 'other-profile', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null }
+    ],
+    ojt: [
+      { id: 'assigned-ojt', profile_id: 'assigned-profile', name: 'Stale Assigned Name', status: 'Active', required_hours: 200, rendering_hours: 50 },
+      { id: 'other-ojt', profile_id: 'other-profile', name: 'Other Person', status: 'Active', required_hours: 100, rendering_hours: 20 }
+    ],
+    profiles: [{ id: 'assigned-profile', full_name: 'Current Assigned Name' }]
+  });
+  await page.open();
+  const attendanceQuery = page.calls.find(call => call.table === 'attendance');
+  const ojtQuery = page.calls.find(call => call.table === 'ojt_masterlist');
+  assert.deepEqual(JSON.parse(JSON.stringify(attendanceQuery.query.filters)), [
+    { column: 'user_id', operator: 'in', value: ['assigned-profile'] }
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ojtQuery.query.filters)), [
+    { column: 'profile_id', operator: 'in', value: ['assigned-profile'] }
+  ]);
+  assert.match(page.button('mtAttRows').innerHTML, /Current Assigned Name/);
+  assert.doesNotMatch(page.button('mtAttRows').innerHTML, /other-profile/);
+
+  const unfiltered = createPage('oic', {
+    ignoreFilters: true,
+    assignedProfiles: [{ id: 'assigned-profile', role: 'intern', status: 'active' }],
+    attendance: [
+      { id: 'assigned-attendance', user_id: 'assigned-profile', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null },
+      { id: 'other-attendance', user_id: 'other-profile', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null }
+    ],
+    ojt: [
+      { id: 'assigned-ojt', profile_id: 'assigned-profile', status: 'Active', required_hours: 200, rendering_hours: 50 },
+      { id: 'other-ojt', profile_id: 'other-profile', status: 'Active', required_hours: 100, rendering_hours: 20 }
+    ]
+  });
+  await unfiltered.open();
+  assert.match(unfiltered.button('mtTfSection').innerHTML, /outside assigned personnel/);
+  assert.doesNotMatch(unfiltered.button('mtTfSection').innerHTML, /Other Person/);
+
+  const unavailable = createPage('oic', { failAssignments: true });
+  await unavailable.open();
+  assert.equal(unavailable.calls.some(call => call.table === 'attendance' || call.table === 'ojt_masterlist'), false);
+  assert.match(unavailable.button('mtTfSection').innerHTML, /Assignment read denied/);
+});
+
+test('incomplete attendance is visible and blocks clocking instead of creating duplicates', async () => {
+  const page = createPage('intern', {
+    attendance: [{
+      id: 'broken-open', user_id: 'user-1', attendance_date: today,
+      time_in: 'not-a-time', time_out: null, rendered_hours: null
+    }]
+  });
+  await page.open();
+  assert.equal(page.button('mtTfTimeIn').disabled, true);
+  assert.equal(page.button('mtTfTimeOut').disabled, true);
+  assert.match(page.button('mtTfSection').innerHTML, /needs HR review/);
+  assert.match(page.button('mtAttRows').innerHTML, /Invalid record/);
+  await page.button('mtTfTimeIn').onclick();
+  assert.equal(page.calls.filter(call => call.type === 'rpc').length, 0);
+
+  const duplicate = createPage('intern');
+  await duplicate.open();
+  const timeInButton = duplicate.button('mtTfTimeIn');
+  duplicate.button('mtTfSod').value = 'Start of day plan';
+  const first = timeInButton.onclick();
+  await timeInButton.onclick();
+  await first;
+  assert.equal(duplicate.calls.filter(call => call.type === 'rpc' && call.name === 'intern_time_in').length, 1);
+});
+
+test('Time In and Time Out persist SOD/EOD reports first and block clocks when report persistence fails', async () => {
+  const page = createPage();
+  await page.open();
+  page.button('mtTfSod').value = 'Plan for today';
+  await page.button('mtTfTimeIn').onclick();
+  const sodInsert = page.calls.findIndex(call => call.type === 'insert' && call.table === 'daily_reports');
+  const timeInRpc = page.calls.findIndex(call => call.type === 'rpc' && call.name === 'intern_time_in');
+  assert.ok(sodInsert >= 0 && sodInsert < timeInRpc);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.calls[sodInsert].record)), {
+    user_id: 'user-1', report_date: today, report_type: 'SOD', body: 'Plan for today', status: 'submitted'
+  });
+
+  page.button('mtTfEod').value = 'Completed assigned work';
+  await page.button('mtTfTimeOut').onclick();
+  const eodInsert = page.calls.findIndex(call => call.type === 'insert' && call.table === 'daily_reports' && call.record.report_type === 'EOD');
+  const timeOutRpc = page.calls.findIndex(call => call.type === 'rpc' && call.name === 'intern_time_out');
+  assert.ok(eodInsert >= 0 && eodInsert < timeOutRpc);
+  assert.match(page.button('mtTfSection').innerHTML, /Time Out recorded/);
+
+  const missing = createPage();
+  await missing.open();
+  await missing.button('mtTfTimeIn').onclick();
+  assert.match(missing.button('mtTfSection').innerHTML, /Enter a start-of-day report/);
+  assert.equal(missing.calls.filter(call => call.type === 'rpc').length, 0);
+  assert.equal(missing.calls.some(call => call.table === 'daily_reports'), false);
+
+  for (const failure of [{ failSelect: 'daily_reports' }, { failInsert: true }]) {
+    const failed = createPage('intern', failure);
+    await failed.open();
+    failed.button('mtTfSod').value = 'Plan';
+    await failed.button('mtTfTimeIn').onclick();
+    assert.match(failed.button('mtTfSection').innerHTML, /RLS denied|Insert denied/);
+    assert.equal(failed.calls.filter(call => call.type === 'rpc').length, 0);
+    assert.doesNotMatch(failed.button('mtTfSection').innerHTML, /Time In recorded/);
+  }
+
+  const existing = createPage('intern', { reports: [report('submitted-sod', 'user-1', 'SOD')] });
+  await existing.open();
+  existing.button('mtTfSod').value = 'Retry';
+  await existing.button('mtTfTimeIn').onclick();
+  assert.equal(existing.calls.filter(call => call.type === 'insert' && call.table === 'daily_reports').length, 0);
+  assert.equal(existing.calls.filter(call => call.type === 'rpc' && call.name === 'intern_time_in').length, 1);
+});
+
+test('OJT rendered totals use persisted masterlist values without summing attendance again', async () => {
+  const page = createPage('management', {
+    attendance: [
+      { id: 'a1', user_id: 'intern-1', attendance_date: '2026-01-01', time_in: '2026-01-01T01:00:00Z', time_out: '2026-01-01T09:00:00Z', rendered_hours: 8 },
+      { id: 'a2', user_id: 'intern-1', attendance_date: '2026-01-02', time_in: '2026-01-02T01:00:00Z', time_out: '2026-01-02T09:00:00Z', rendered_hours: 8 }
+    ],
+    ojt: [{ id: 'ojt-1', profile_id: 'intern-1', status: 'Active', required_hours: 200, rendering_hours: 75.5 }]
+  });
+  await page.open();
+  page.section('hours');
+  assert.match(page.button('mtHoursRows').innerHTML, /75\.50/);
+  assert.doesNotMatch(page.button('mtHoursRows').innerHTML, /91\.50/);
+});
+
+test('production frontend mounts the persistent attendance and OJT module for its own routes', async () => {
+  const page = createPage('intern', {
+    production: true,
+    ojt: [{ id: 'ojt-1', profile_id: 'user-1', status: 'Active', required_hours: 200, rendering_hours: 83.25 }]
+  });
+  assert.equal(page.window.MTTimeFootprints.mount(page.host, 'hours'), true);
+  await page.window.MTTimeFootprints.refresh();
+  assert.ok(page.button('mtHoursRows'), page.host.innerHTML);
+  assert.match(page.button('mtHoursRows').innerHTML, /83\.25/);
+  assert.match(productionIndexSource, /src="\.\.\/mt-time-footprints\.js\?v=6"/);
+  assert.match(frontendSource, /state\.page === "ojt" && \["intern","oic"\]\.includes\(state\.role\)/);
+  assert.match(frontendSource, /window\.MTTimeFootprints\.mount\(timeHost, state\.page === "ojt" \? "hours" : "time"\)/);
+
+  const ojt = [{ id: 'ojt-1', profile_id: 'user-1', status: 'Active', required_hours: 200, rendering_hours: 75.5 }];
+  const clockPage = createPage('intern', {
+    production: true,
+    ojt,
+    afterTimeOut: () => { ojt[0].rendering_hours = 80.25; }
+  });
+  clockPage.window.MTTimeFootprints.mount(clockPage.host, 'time');
+  await clockPage.window.MTTimeFootprints.refresh();
+  await clockPage.clock('in');
+  await clockPage.clock('out');
+  assert.equal(clockPage.calls.filter(call => call.type === 'rpc').length, 2);
+  clockPage.window.MTTimeFootprints.mount(clockPage.host, 'hours');
+  await clockPage.window.MTTimeFootprints.refresh();
+  assert.match(clockPage.button('mtHoursRows').innerHTML, /80\.25/);
+});
+
+test('production mount waits for initialized active authentication and loads only its section data', async () => {
+  const pending = createPage('intern', { production: true, noUser: true });
+  assert.equal(pending.window.MTTimeFootprints.mount(pending.host, 'hours'), true);
+  assert.match(pending.button('mtTfSection').innerHTML, /Checking authentication/);
+  await pending.window.MTTimeFootprints.refresh();
+  assert.equal(pending.calls.filter(call => call.type === 'select' || call.type === 'rpc').length, 0);
+
+  const active = { id: 'user-1', role: 'intern', status: 'active' };
+  pending.changeUser(active, false);
+  await pending.settle();
+  assert.equal(pending.calls.filter(call => call.type === 'select' || call.type === 'rpc').length, 0);
+  pending.changeUser(active, true);
+  await pending.settle();
+  assert.ok(pending.calls.some(call => call.table === 'ojt_masterlist'));
+  assert.equal(pending.calls.some(call => call.table === 'attendance' || call.table === 'daily_reports' || call.table === 'footprints'), false);
+
+  for (const account of [null, { id: 'inactive-user', role: 'intern', status: 'inactive' }]) {
+    const denied = createPage('intern', { production: true, noUser: true });
+    denied.window.MTTimeFootprints.mount(denied.host, 'reports');
+    denied.changeUser(account, true);
+    await denied.settle();
+    assert.match(denied.button('mtTfSection').innerHTML, /active authenticated account is required/);
+    assert.equal(denied.calls.filter(call => call.type === 'select' || call.type === 'rpc').length, 0);
+  }
+
+  const reports = createPage('hr_admin', { production: true });
+  reports.window.MTTimeFootprints.mount(reports.host, 'reports');
+  await reports.settle();
+  assert.ok(reports.calls.some(call => call.table === 'daily_reports'));
+  assert.equal(reports.calls.some(call => call.table === 'attendance' || call.table === 'ojt_masterlist' || call.table === 'footprints'), false);
+});
+
+test('production session changes clear and reload data for the newly active account', async () => {
+  const page = createPage('intern', {
+    production: true,
+    attendance: [{ id: 'old-session-record', user_id: 'user-1', attendance_date: today, time_in: '2026-01-01T01:00:00Z', time_out: null }]
+  });
+  page.window.MTTimeFootprints.mount(page.host, 'time');
+  await page.settle();
+  assert.match(page.button('mtAttRows').innerHTML, /user-1/);
+  page.changeUser({ id: 'user-2', role: 'intern', status: 'active' });
+  await page.settle();
+  const reads = page.calls.filter(call => call.table === 'attendance');
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].query.filters[0].value, 'user-1');
+  assert.equal(reads[1].query.filters[0].value, 'user-2');
+  assert.doesNotMatch(page.button('mtAttRows').innerHTML, /user-1/);
 });
 
 test('load, RPC and empty-result failures are explicit and never fall back to sample attendance', async () => {
@@ -279,13 +510,13 @@ test('load, RPC and empty-result failures are explicit and never fall back to sa
   for (const option of [{ failRpc: true }, { emptyRpc: true }]) {
     const page = createPage('intern', option);
     await page.open();
-    await page.button('mtTfTimeIn').onclick();
+    await page.clock('in');
     assert.match(page.button('mtTfSection').innerHTML, option.failRpc ? /RPC denied/ : /returned no valid record/);
     assert.doesNotMatch(page.button('mtTfSection').innerHTML, /Time In recorded/);
   }
   const refreshFailure = createPage('intern', { failAfterRpc: true });
   await refreshFailure.open();
-  await refreshFailure.button('mtTfTimeIn').onclick();
+  await refreshFailure.clock('in');
   assert.match(refreshFailure.button('mtTfSection').innerHTML, /Time In recorded/);
   assert.match(refreshFailure.button('mtTfSection').innerHTML, /Refresh failed/);
   assert.ok(refreshFailure.button('mtTfRefresh'));
@@ -606,18 +837,20 @@ test('restored authentication and direct guard activation load once without a na
 test('successful attendance, submission and review actions do not duplicate centralized footprints', async () => {
   const intern = createPage();
   await intern.open();
-  await intern.button('mtTfTimeIn').onclick();
-  await intern.button('mtTfTimeOut').onclick();
+  await intern.clock('in');
+  await intern.clock('out');
   intern.section('reports');
   await intern.settle();
   intern.button('mtNewSod').onclick();
+  intern.button('mtReportDateInput').value = '2099-12-31';
+  intern.button('mtReportDateInput').onchange();
   intern.button('mtReportText').value = 'Private report content';
   await intern.button('mtSaveReport').onclick();
   const writes = intern.calls.filter(call => call.type === 'insert' && call.table === 'footprints');
   assert.deepEqual(writes, []);
   assert.equal(intern.calls.filter(call => call.type === 'rpc' && /^intern_time_/.test(call.name)).length, 2);
-  assert.equal(intern.calls.filter(call => call.type === 'insert' && call.table === 'daily_reports').length, 1);
-  assert.equal(intern.calls.find(call => call.table === 'daily_reports' && call.type === 'insert').query.returning, 'id');
+  assert.equal(intern.calls.filter(call => call.type === 'insert' && call.table === 'daily_reports').length, 3);
+  assert.equal(intern.calls.find(call => call.table === 'daily_reports' && call.type === 'insert' && call.record.body === 'Private report content').query.returning, 'id');
   const reviewer = createPage('hr_admin', { reports: [report('r1', 'user-1', 'EOD')] });
   await openReports(reviewer);
   reviewer.button('report-r1').onclick();
@@ -632,7 +865,7 @@ test('successful attendance, submission and review actions do not duplicate cent
 test('centralized activity logging failures do not change successful primary-action feedback', async () => {
   const intern = createPage('intern', { failFootprintInsert: true });
   await intern.open();
-  await intern.button('mtTfTimeIn').onclick();
+  await intern.clock('in');
   assert.match(intern.button('mtTfSection').innerHTML, /Time In recorded/);
   assert.doesNotMatch(intern.button('mtTfSection').innerHTML, /Activity could not be recorded/);
   assert.equal(intern.calls.filter(call => call.name === 'intern_time_in').length, 1);
@@ -644,7 +877,7 @@ test('centralized activity logging failures do not change successful primary-act
   await intern.button('mtSaveReport').onclick();
   assert.match(intern.button('mtTfSection').innerHTML, /EOD report submitted/);
   assert.doesNotMatch(intern.button('mtTfSection').innerHTML, /Activity could not be recorded/);
-  assert.equal(intern.calls.filter(call => call.table === 'daily_reports' && call.type === 'insert').length, 1);
+  assert.equal(intern.calls.filter(call => call.table === 'daily_reports' && call.type === 'insert').length, 2);
   const reviewer = createPage('management', { reports: [report('r1', 'user-1', 'SOD')], failFootprintInsert: true });
   await openReports(reviewer);
   reviewer.button('report-r1').onclick();
@@ -655,8 +888,9 @@ test('centralized activity logging failures do not change successful primary-act
   assert.equal(reviewer.calls.filter(call => call.table === 'footprints').length, 0);
   const failure = createPage('intern', { failRpc: true });
   await failure.open();
-  await failure.button('mtTfTimeIn').onclick();
+  await failure.clock('in');
   assert.equal(failure.calls.filter(call => call.table === 'footprints').length, 0);
+  assert.match(failure.button('mtTfSection').innerHTML, /SOD report was saved, but attendance was not recorded/);
 });
 
 test('footprints scope personal views to the current account and show visible actor names', async () => {
@@ -769,7 +1003,7 @@ test('reminders derive only from live visible sources and refresh without simula
     assert.equal(/other/.test(content) || /Other Intern/.test(content), !['intern', 'independent_contractor', 'oic'].includes(role), role);
     assert.equal(/OJT hours remaining/.test(content), !['oic', 'independent_contractor'].includes(role), role);
     if (role === 'intern') assert.match(content, /125\.00 hours remaining/);
-    if (['oic', 'independent_contractor'].includes(role)) assert.match(content, /OJT progress is unavailable/);
+    if (role === 'independent_contractor') assert.match(content, /OJT progress is unavailable/);
     assert.doesNotMatch(content, /Missing SOD|Missing EOD|Overdue|REM-1001/);
     const reads = page.calls.filter(call => call.type === 'select').length;
     await page.button('mtReminderRefresh').onclick();

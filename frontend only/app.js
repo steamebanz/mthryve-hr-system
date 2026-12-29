@@ -3200,6 +3200,22 @@
       onboarding:hrInternOnboarding
     };
     const renderer = renderers[state.page] || dashboard;
+    const productionTimePage = productionMode &&
+      (state.page === "time" || state.page === "attendance" ||
+        (state.page === "ojt" && ["intern","oic"].includes(state.role)));
+    if (productionMode && window.MTTimeFootprints && typeof window.MTTimeFootprints.unmount === "function" && !productionTimePage) {
+      window.MTTimeFootprints.unmount();
+    }
+    if (productionTimePage) {
+      $("page-root").innerHTML = '<div id="production-time-footprints"></div>';
+      const timeHost = $("production-time-footprints");
+      if (window.MTTimeFootprints && typeof window.MTTimeFootprints.mount === "function" &&
+          window.MTTimeFootprints.mount(timeHost, state.page === "ojt" ? "hours" : "time")) {
+        return;
+      }
+      timeHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">Production attendance is unavailable. Refresh the application or contact an administrator.</p></div>';
+      return;
+    }
     if (state.page === "account-management") {
       $("page-root").innerHTML = '<div id="tab-hr-content" class="account-management-page"></div>';
       const accountHost = $("tab-hr-content");
