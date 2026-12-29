@@ -54,6 +54,127 @@ async function captureDiagnostics(run) {
   }
 }
 
+test('caller authentication fetch failures log safe URL and network diagnostics', async () => {
+  const originalFetch = global.fetch;
+  const originalEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  const secretValues = [
+    'https://project-secret.supabase.test/',
+    'anon-secret-value',
+    'service-secret-value',
+    'caller-token-secret',
+    'private.person@example.test',
+    'private-password'
+  ];
+  const scenarios = [
+    { type: 'dns', code: 'ENOTFOUND' },
+    { type: 'tls', code: 'CERT_HAS_EXPIRED' },
+    { type: 'timeout', code: 'UND_ERR_CONNECT_TIMEOUT' },
+    { type: 'connectivity', code: 'ECONNRESET' },
+    { type: 'fetch_error', code: 'SAFE_UNKNOWN_CODE' },
+    { type: 'invalid_url', code: 'ERR_INVALID_URL', url: 'not a URL' },
+    { type: 'invalid_url', code: 'ERR_INVALID_URL', url: 'http://project-secret.supabase.test' }
+  ];
+
+  try {
+    process.env.SUPABASE_URL = secretValues[0];
+    process.env.SUPABASE_ANON_KEY = secretValues[1];
+    process.env.SUPABASE_SERVICE_ROLE_KEY = secretValues[2];
+    for (const scenario of scenarios) {
+      let requestedUrl = null;
+      const fetchError = new TypeError(scenario.type === 'invalid_url' ? 'Invalid URL' : 'fetch failed');
+      fetchError.cause = Object.assign(new Error('Sensitive cause data: ' + secretValues.join(' ')), { code: scenario.code });
+      if (scenario.code === 'ERR_INVALID_URL') fetchError.code = scenario.code;
+      global.fetch = async url => {
+        requestedUrl = url;
+        throw fetchError;
+      };
+      if (scenario.url) process.env.SUPABASE_URL = scenario.url;
+      else process.env.SUPABASE_URL = secretValues[0];
+
+      const { result, entries } = await captureDiagnostics(() => handler({
+        httpMethod: 'POST',
+        headers: { authorization: 'Bearer ' + secretValues[3] },
+        body: JSON.stringify({
+          action: 'create',
+          email: secretValues[4],
+          password: secretValues[5],
+          full_name: 'Private Person'
+        })
+      }));
+      assert.equal(result.statusCode, 500);
+      assert.equal(JSON.parse(result.body).error, 'The account operation could not be completed.');
+      const record = entries.find(entry => entry.stage === 'caller_authentication' && entry.outcome === 'failed');
+      assert.ok(record, `${scenario.type} diagnostic event`);
+      assert.equal(record.failureType, scenario.type);
+      assert.equal(record.errorName, 'TypeError');
+      assert.equal(record.causeName, 'Error');
+      assert.equal(record.causeCode, scenario.code);
+      assert.equal(record.supabaseUrlConfigured, true);
+      assert.equal(record.requestUrlSyntaxValid, scenario.url !== 'not a URL');
+      assert.equal(record.requestUrlValid, scenario.type !== 'invalid_url');
+      assert.equal(record.requestHost, scenario.url === 'not a URL' ? null : 'project-secret.supabase.test');
+      assert.equal(record.message, 'Supabase caller authentication fetch failed.');
+      assert.ok(requestedUrl);
+      if (scenario.type !== 'invalid_url') {
+        assert.equal(requestedUrl, 'https://project-secret.supabase.test/auth/v1/user');
+      } else if (scenario.url === 'not a URL') {
+        assert.equal(requestedUrl, 'not a URL/auth/v1/user');
+      } else {
+        assert.equal(requestedUrl, 'http://project-secret.supabase.test/auth/v1/user');
+      }
+      const serialized = JSON.stringify({ entries, result });
+      for (const secret of secretValues) assert.equal(serialized.includes(secret), false, `${scenario.type} must not log secrets`);
+      assert.equal(serialized.includes('Private Person'), false);
+      assert.equal(serialized.includes('Sensitive cause data'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(record, 'requestUrl'), false);
+      assert.equal(Object.prototype.hasOwnProperty.call(record, 'authorization'), false);
+    }
+  } finally {
+    global.fetch = originalFetch;
+    Object.entries(originalEnv).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
+test('missing Supabase URL is identified without logging configuration values', async () => {
+  const originalFetch = global.fetch;
+  const originalEnv = {
+    SUPABASE_URL: process.env.SUPABASE_URL,
+    SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  let fetchCalled = false;
+  try {
+    delete process.env.SUPABASE_URL;
+    process.env.SUPABASE_ANON_KEY = 'anon-secret-value';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-secret-value';
+    global.fetch = async () => { fetchCalled = true; throw new Error('Should not be called'); };
+    const { result, entries } = await captureDiagnostics(() => handler(event({ action: 'create' })));
+    assert.equal(result.statusCode, 503);
+    assert.equal(fetchCalled, false);
+    const configFailure = entries.find(entry => entry.stage === 'configuration' && entry.outcome === 'failed');
+    assert.ok(configFailure);
+    assert.equal(configFailure.supabaseUrlConfigured, false);
+    assert.equal(configFailure.requestUrlSyntaxValid, false);
+    assert.equal(configFailure.requestUrlValid, false);
+    assert.equal(configFailure.requestHost, null);
+    assert.equal(JSON.stringify({ result, entries }).includes('anon-secret-value'), false);
+    assert.equal(JSON.stringify({ result, entries }).includes('service-secret-value'), false);
+  } finally {
+    global.fetch = originalFetch;
+    Object.entries(originalEnv).forEach(([key, value]) => {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});
+
 test('account creation requires authentication and Management authorization', async () => {
   const originalFetch = global.fetch;
   const originalEnv = {

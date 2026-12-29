@@ -37,6 +37,65 @@ function isEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
 }
 
+function safeDiagnosticValue(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value)
+    ? value
+    : undefined;
+}
+
+function inspectCallerRequestUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return {
+      requestHost: parsed.host || null,
+      requestUrlSyntaxValid: true,
+      requestUrlValid: parsed.protocol === 'https:' &&
+        Boolean(parsed.hostname) &&
+        !parsed.username &&
+        !parsed.password &&
+        parsed.pathname === '/auth/v1/user' &&
+        !parsed.search &&
+        !parsed.hash
+    };
+  } catch (_) {
+    return { requestHost: null, requestUrlSyntaxValid: false, requestUrlValid: false };
+  }
+}
+
+function callerFetchDiagnostics(error, url) {
+  const causes = [];
+  let cause = error && error.cause;
+  for (let depth = 0; cause && depth < 4; depth++) {
+    causes.push(cause);
+    if (Array.isArray(cause.errors)) causes.push.apply(causes, cause.errors.slice(0, 3));
+    cause = cause.cause;
+  }
+  const codes = [error && error.code].concat(causes.map(item => item && item.code));
+  const causeCode = codes.slice(1).map(safeDiagnosticValue).find(Boolean);
+  const code = safeDiagnosticValue(error && error.code);
+  const name = safeDiagnosticValue(error && error.name) || 'Unknown';
+  const causeName = causes.map(item => safeDiagnosticValue(item && item.name)).find(Boolean);
+  const request = inspectCallerRequestUrl(url);
+  const diagnosticCode = code || causeCode || '';
+  let failureType = 'fetch_error';
+  if (!request.requestUrlValid || diagnosticCode === 'ERR_INVALID_URL') failureType = 'invalid_url';
+  else if (/^(ENOTFOUND|EAI_AGAIN|EAI_FAIL)$/.test(diagnosticCode)) failureType = 'dns';
+  else if (/TLS|SSL|CERT|SELF_SIGNED|UNABLE_TO_VERIFY|DEPTH_ZERO/i.test(diagnosticCode)) failureType = 'tls';
+  else if (/TIMEOUT|ETIMEDOUT/i.test(diagnosticCode) || name === 'TimeoutError' || name === 'AbortError') failureType = 'timeout';
+  else if (/^(ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|UND_ERR_SOCKET|UND_ERR_CONNECT)$/.test(diagnosticCode)) failureType = 'connectivity';
+  return {
+    errorName: name,
+    errorCode: code,
+    causeName,
+    causeCode,
+    failureType,
+    supabaseUrlConfigured: true,
+    requestHost: request.requestHost,
+    requestUrlSyntaxValid: request.requestUrlSyntaxValid,
+    requestUrlValid: request.requestUrlValid
+  };
+}
+
 function sanitizeDiagnosticMessage(error, sensitiveValues) {
   let message = error && error.message ? String(error.message) : 'Unknown operation error.';
   (sensitiveValues || []).filter(value => typeof value === 'string' && value.length > 0)
@@ -68,7 +127,16 @@ function logDiagnostic(stage, outcome, error, options) {
   if (typeof supabaseCode === 'string' && /^[A-Za-z0-9_.-]{1,48}$/.test(supabaseCode)) {
     entry.supabaseCode = supabaseCode;
   }
-  if (error) entry.message = sanitizeDiagnosticMessage(error, options.sensitiveValues);
+  if (error && error.callerFetchDiagnostic) {
+    Object.assign(entry, error.callerFetchDiagnostic);
+    entry.message = 'Supabase caller authentication fetch failed.';
+  } else if (error) {
+    entry.message = sanitizeDiagnosticMessage(error, options.sensitiveValues);
+  }
+  if (options.supabaseUrlConfigured !== undefined) {
+    entry.supabaseUrlConfigured = options.supabaseUrlConfigured;
+  }
+  if (options.requestUrlDiagnostics) Object.assign(entry, options.requestUrlDiagnostics);
   console.info(JSON.stringify(entry));
 }
 
@@ -102,8 +170,12 @@ exports.handler = async event => {
   const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const anonKey = process.env.SUPABASE_ANON_KEY || '';
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const callerAuthUrl = supabaseUrl + '/auth/v1/user';
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
-    logDiagnostic('configuration', 'failed', new Error('Required server configuration is unavailable.'));
+    logDiagnostic('configuration', 'failed', new Error('Required server configuration is unavailable.'), {
+      supabaseUrlConfigured: Boolean(supabaseUrl),
+      requestUrlDiagnostics: inspectCallerRequestUrl(callerAuthUrl)
+    });
     return response(503, { error: 'Account management is not configured on the server.' });
   }
 
@@ -135,7 +207,15 @@ exports.handler = async event => {
   try {
     currentStage = 'caller_authentication';
     const authHeaders = { apikey: anonKey, Authorization: 'Bearer ' + token };
-    const authUser = await readJson(fetchFn, supabaseUrl + '/auth/v1/user', { headers: authHeaders });
+    let authUser;
+    try {
+      authUser = await readJson(fetchFn, callerAuthUrl, { headers: authHeaders });
+    } catch (error) {
+      if (!Number.isInteger(error.statusCode)) {
+        error.callerFetchDiagnostic = callerFetchDiagnostics(error, callerAuthUrl);
+      }
+      throw error;
+    }
     if (!authUser || !authUser.id) {
       logOperation(currentStage, 'rejected', new Error('Authenticated user response did not contain an account id.'));
       return response(401, { error: 'Authentication is required.' });
