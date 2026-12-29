@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const esc = (value) => String(value == null ? "" : value).replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
+  const productionMode = window.MT_FRONTEND_MODE === "production";
 
   const roleNames = {
     management:"Management",
@@ -10,6 +11,7 @@
     hr_intern:"HR Intern",
     oic:"OIC",
     contractor:"Independent Contractor",
+    independent_contractor:"Independent Contractor",
     intern:"General Intern"
   };
   const state = {
@@ -66,6 +68,7 @@
   };
 
   function applyAccountProfile() {
+    if (productionMode) return;
     const profile = window.MTDemoAccounts.profileFor(state.role, state.profilesByAccount);
     state.profileName = profile.name;
     state.profileEmail = profile.email;
@@ -77,6 +80,7 @@
     state.emergencyPhone = profile.emergencyPhone;
   }
   function saveAccountProfile() {
+    if (productionMode) return;
     state.profilesByAccount = window.MTDemoAccounts.saveProfile(state.role, state.profilesByAccount, {
       name:state.profileName,
       email:state.profileEmail,
@@ -89,6 +93,7 @@
     });
   }
   function applyAccountAcknowledgements() {
+    if (productionMode) return;
     const accountId = window.MTDemoAccounts.accountId(state.role);
     state.acknowledgements = accountId && Array.isArray(state.acknowledgementsByAccount[accountId])
       ? state.acknowledgementsByAccount[accountId].slice()
@@ -131,44 +136,49 @@
     return records;
   }
 
-  try {
-    const saved = localStorage.getItem("mthryve_frontend_demo");
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed.role && roleNames[parsed.role]) state.role = parsed.role;
-      if (parsed.data) state.data = parsed.data;
-      if (!Array.isArray(state.data.oic_personnel_assignments)) {
-        state.data.oic_personnel_assignments = clone(window.MOCK_DATA.oic_personnel_assignments || []);
+  if (!productionMode) {
+    try {
+      const saved = localStorage.getItem("mthryve_frontend_demo");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.role && roleNames[parsed.role]) state.role = parsed.role;
+        if (parsed.data) state.data = parsed.data;
+        if (!Array.isArray(state.data.oic_personnel_assignments)) {
+          state.data.oic_personnel_assignments = clone(window.MOCK_DATA.oic_personnel_assignments || []);
+        }
+        if (!Array.isArray(state.data.requirements)) state.data.requirements = clone(window.MOCK_DATA.requirements);
+        if (parsed.profilesByAccount && typeof parsed.profilesByAccount === "object") {
+          state.profilesByAccount = parsed.profilesByAccount;
+        } else {
+          state.profilesByAccount = window.MTDemoAccounts.migrateLegacyProfile(state.role, {}, {
+            name:parsed.profileName,
+            email:parsed.profileEmail,
+            contact:parsed.profileContact,
+            birth:parsed.profileBirth,
+            address:parsed.profileAddress,
+            emergencyName:parsed.emergencyName,
+            emergencyPhone:parsed.emergencyPhone,
+            emergencyRelationship:parsed.emergencyRelationship
+          });
+        }
+        if (parsed.acknowledgementsByAccount && typeof parsed.acknowledgementsByAccount === "object") {
+          state.acknowledgementsByAccount = parsed.acknowledgementsByAccount;
+        } else if (Array.isArray(parsed.acknowledgements)) {
+          const accountId = window.MTDemoAccounts.accountId(state.role);
+          if (accountId) state.acknowledgementsByAccount[accountId] = parsed.acknowledgements;
+        }
+        if (parsed.contractorRecordsByAccount && typeof parsed.contractorRecordsByAccount === "object") {
+          state.contractorRecordsByAccount = parsed.contractorRecordsByAccount;
+        }
+        if (parsed.hrInternRecordsByAccount && typeof parsed.hrInternRecordsByAccount === "object") {
+          state.hrInternRecordsByAccount = parsed.hrInternRecordsByAccount;
+        }
       }
-      if (!Array.isArray(state.data.requirements)) state.data.requirements = clone(window.MOCK_DATA.requirements);
-      if (parsed.profilesByAccount && typeof parsed.profilesByAccount === "object") {
-        state.profilesByAccount = parsed.profilesByAccount;
-      } else {
-        state.profilesByAccount = window.MTDemoAccounts.migrateLegacyProfile(state.role, {}, {
-          name:parsed.profileName,
-          email:parsed.profileEmail,
-          contact:parsed.profileContact,
-          birth:parsed.profileBirth,
-          address:parsed.profileAddress,
-          emergencyName:parsed.emergencyName,
-          emergencyPhone:parsed.emergencyPhone,
-          emergencyRelationship:parsed.emergencyRelationship
-        });
-      }
-      if (parsed.acknowledgementsByAccount && typeof parsed.acknowledgementsByAccount === "object") {
-        state.acknowledgementsByAccount = parsed.acknowledgementsByAccount;
-      } else if (Array.isArray(parsed.acknowledgements)) {
-        const accountId = window.MTDemoAccounts.accountId(state.role);
-        if (accountId) state.acknowledgementsByAccount[accountId] = parsed.acknowledgements;
-      }
-      if (parsed.contractorRecordsByAccount && typeof parsed.contractorRecordsByAccount === "object") {
-        state.contractorRecordsByAccount = parsed.contractorRecordsByAccount;
-      }
-      if (parsed.hrInternRecordsByAccount && typeof parsed.hrInternRecordsByAccount === "object") {
-        state.hrInternRecordsByAccount = parsed.hrInternRecordsByAccount;
-      }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
+  /*
+    Saved demo data is intentionally not used in production mode.
+  */
   state.data.requests = window.MTInternHelpers.migrateSeededRequestOwnership(
     state.data.requests,
     window.MOCK_DATA.requests
@@ -185,6 +195,7 @@
   applyAccountAcknowledgements();
 
   function saveDemo() {
+    if (productionMode) return;
     saveAccountProfile();
     const accountId = window.MTDemoAccounts.accountId(state.role);
     if (accountId) state.acknowledgementsByAccount[accountId] = state.acknowledgements.slice();
@@ -2966,6 +2977,11 @@
   }
 
   $("role-switcher").onchange = (event) => {
+    if (productionMode) {
+      event.preventDefault();
+      event.target.value = state.role;
+      return;
+    }
     saveAccountProfile();
     state.role = event.target.value;
     state.page = "dashboard";
@@ -2976,5 +2992,44 @@
     toast("Switched to " + roleNames[state.role] + " demonstration account.");
   };
   $("mobile-menu").onclick = () => $("sidebar").classList.toggle("open");
-  render();
+  if (!productionMode) {
+    render();
+  } else {
+    const switcher = $("role-switcher");
+    if (switcher) switcher.style.display = "none";
+    $("role-switcher").closest(".role-switcher").style.display = "none";
+    const banner = document.querySelector(".demo-banner");
+    if (banner) banner.style.display = "none";
+    document.querySelector(".eyebrow").textContent = "Authenticated workspace";
+    $("sidebar").style.display = "none";
+    $("page-root").innerHTML = "";
+  }
+
+  window.MTFrontendActivate = function(profile) {
+    if (!productionMode) return false;
+    const normalized = profile.role === "independent_contractor" || profile.role === "contractor"
+      ? "contractor"
+      : profile.role;
+    if (!roleNames[normalized] || profile.status !== "active") return false;
+    state.role = normalized;
+    state.page = "dashboard";
+    state.profileName = profile.fullName || profile.full_name || profile.email || "";
+    state.profileEmail = profile.email || "";
+    state.profileContact = profile.contact || "";
+    $("sidebar").style.display = "";
+    $("active-role-label").textContent = roleNames[state.role];
+    document.querySelector(".eyebrow").textContent = "Authenticated workspace";
+    render();
+    return true;
+  };
+
+  window.MTFrontendDeactivate = function() {
+    if (!productionMode) return;
+    state.role = "management";
+    state.page = "dashboard";
+    state.profileName = "";
+    state.profileEmail = "";
+    $("sidebar").style.display = "none";
+    $("page-root").innerHTML = "";
+  };
 })();

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MThryve Central Hub</title>
+  <link rel="stylesheet" href="../frontend only/styles.css">
+  <style>
+    .auth-gate { position:fixed; inset:0; z-index:200; display:grid; place-items:center; padding:24px; background:linear-gradient(135deg,#063d2c,#08774c); }
+    .auth-card { width:min(420px,100%); background:#fff; border-radius:16px; box-shadow:0 24px 70px rgba(0,0,0,.25); padding:28px; }
+    .auth-card h1 { margin:8px 0 6px; font-size:22px; }
+    .auth-card p { margin:0 0 18px; color:#66756d; font-size:13px; }
+    .auth-card label { display:grid; gap:6px; margin-top:12px; font-size:12px; font-weight:700; color:#526158; }
+    .auth-card input { width:100%; border:1px solid #dfe7e2; border-radius:8px; padding:11px 12px; }
+    .auth-card button { width:100%; margin-top:18px; }
+    .auth-error { min-height:18px; margin-top:12px !important; color:#b42318 !important; font-weight:700; }
+    .auth-hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form id="auth-form" class="auth-card">
+      <div class="brand-mark" aria-hidden="true">M</div>
+      <h1 id="auth-title">Sign in to MThryve</h1>
+      <p>Use your approved MThryve account.</p>
+      <label>Email
+        <input id="auth-email" name="email" type="email" autocomplete="email" required>
+      </label>
+      <label>Password
+        <input id="auth-password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="auth-error" class="auth-error" role="alert"></p>
+      <button id="auth-submit" class="primary" type="submit">Sign in</button>
+    </form>
+  </div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">M</div>
+      <div><strong>MThryve</strong><span>Central Hub</span></div>
+    </div>
+    <nav id="role-nav" aria-label="Workspace navigation"></nav>
+  </aside>
+  <main class="app-shell">
+    <header class="topbar">
+      <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open menu">☰</button>
+      <div><span class="eyebrow">Authenticated workspace</span><strong id="active-role-label">Loading...</strong></div>
+      <button id="logout-button" class="secondary" type="button">Sign out</button>
+      <label class="role-switcher" style="display:none">
+        <span>Switch account</span>
+        <select id="role-switcher" aria-label="Switch account" disabled>
+          <option value="management">Management</option>
+          <option value="hr_admin">HR Admin</option>
+          <option value="hr_intern">HR Intern</option>
+          <option value="oic">OIC</option>
+          <option value="contractor">Independent Contractor</option>
+          <option value="intern">General Intern</option>
+        </select>
+      </label>
+    </header>
+    <div class="demo-banner">Production authentication is active. Demo-only edits are not persisted.</div>
+    <section id="page-root" class="page-root" tabindex="-1"></section>
+  </main>
+  <div id="modal-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+
+  <script>window.MT_FRONTEND_MODE = "production";</script>
+  <script src="../runtime-config.js"></script>
+  <script src="../config.js"></script>
+  <script src="../mt-auth.js"></script>
+  <script src="../mt-data-service.js"></script>
+  <script src="../mt-short-ids.js"></script>
+  <script src="../mt-oic-assigned-personnel.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../cloud.js"></script>
+  <script src="../frontend only/mock-data.js"></script>
+  <script src="../frontend only/app.js"></script>
+  <script src="./production-auth.js"></script>
+</body>
+</html>

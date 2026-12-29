@@ -179,7 +179,7 @@ async function loadAccountEditor(b,nav,profile,trigger){
    ACCOUNT_ROLES.map(role=>`<option value="${role}" ${profile.role===role?'selected':''}>${ACCOUNT_ROLE_LABELS[role]}</option>`).join('');
   const statusOptions=(ACCOUNT_STATUSES.indexOf(profile.status)===-1?`<option value="${esc(profile.status)}" selected>${esc(profile.status||'Unverified status')}</option>`:'')+
    ACCOUNT_STATUSES.map(value=>`<option value="${value}" ${profile.status===value?'selected':''}>${ACCOUNT_STATUS_LABELS[value]}</option>`).join('');
-  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-lg max-h-[90vh] overflow-y-auto"><h2 id="accountEditTitle" class="font-bold text-sm">Edit Account</h2><form id="accountEditForm" class="mt-4 space-y-3"><p class="text-sm font-bold text-slate-800">${esc(profile.full_name||'Unnamed account')}</p><label class="block text-xs font-semibold text-slate-600">Role<select name="assigned_role" class="${IN} mt-1 block w-full" required>${roleOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Status<select name="assigned_status" class="${IN} mt-1 block w-full" required>${statusOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Department<select name="assigned_department_id" class="${IN} mt-1 block w-full">${departmentOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Position<input name="assigned_position" type="text" class="${IN} mt-1 block w-full" value="${esc(profile.position==null?'':profile.position)}"></label><div id="accountEditFeedback"></div><div class="flex gap-2"><button type="submit" class="${BT}" ${accountMutationPending?'disabled':''}>Save changes</button><button type="button" id="accountEditCancelBottom" class="${GH}">Cancel</button></div></form></section>`;
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-lg max-h-[90vh] overflow-y-auto"><h2 id="accountEditTitle" class="font-bold text-sm">Edit Account</h2><form id="accountEditForm" class="mt-4 space-y-3"><p class="text-sm font-bold text-slate-800">${esc(profile.full_name||'Unnamed account')}</p><label class="block text-xs font-semibold text-slate-600">Full name<input name="assigned_full_name" type="text" class="${IN} mt-1 block w-full" value="${esc(profile.full_name||'')}" required></label><label class="block text-xs font-semibold text-slate-600">Email<input name="assigned_email" type="email" class="${IN} mt-1 block w-full" value="${esc(profile.email||'')}" required></label><label class="block text-xs font-semibold text-slate-600">Role<select name="assigned_role" class="${IN} mt-1 block w-full" required>${roleOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Status<select name="assigned_status" class="${IN} mt-1 block w-full" required>${statusOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Department<select name="assigned_department_id" class="${IN} mt-1 block w-full">${departmentOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Position<input name="assigned_position" type="text" class="${IN} mt-1 block w-full" value="${esc(profile.position==null?'':profile.position)}"></label><div id="accountEditFeedback"></div><div class="flex gap-2"><button type="submit" class="${BT}" ${accountMutationPending?'disabled':''}>Save changes</button><button type="button" id="accountEditCancelBottom" class="${GH}">Cancel</button></div></form></section>`;
   $('accountEditCancelBottom').onclick=cancel;
   overlay.querySelector('select').focus();
   const form=$('accountEditForm');
@@ -192,6 +192,11 @@ async function loadAccountEditor(b,nav,profile,trigger){
    const assignedRole=values.get('assigned_role'),assignedStatus=values.get('assigned_status');
    const departmentValue=String(values.get('assigned_department_id')||'');
    const positionValue=String(values.get('assigned_position')||'');
+   const fullNameValue=String(values.get('assigned_full_name')||'').trim();
+   const emailValue=String(values.get('assigned_email')||'').trim();
+   if(!fullNameValue||!emailValue||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue)){
+    $('accountEditFeedback').innerHTML=accountFeedback('Enter a full name and valid email address.','error');return;
+   }
    if(ACCOUNT_ROLES.indexOf(assignedRole)===-1||ACCOUNT_STATUSES.indexOf(assignedStatus)===-1){
     $('accountEditFeedback').innerHTML=accountFeedback('Choose a supported role and account status.','error');return;
    }
@@ -211,13 +216,16 @@ async function loadAccountEditor(b,nav,profile,trigger){
    $('accountEditCancelBottom').disabled=true;
    $('accountEditFeedback').innerHTML=accountFeedback('Saving account changes...','success');
    try{
-    if(!window.MTDataService||typeof window.MTDataService.rpc!=='function')throw new Error('The centralized profile service is unavailable.');
-    await window.MTDataService.rpc('admin_update_profile',{
+    if(!window.MTDataService||typeof window.MTDataService.accountManagement!=='function')throw new Error('The account-management service is unavailable.');
+    await window.MTDataService.accountManagement({
+     action:'update-profile',
      target_profile_id:profile.id,
-     assigned_role:assignedRole,
-     assigned_status:assignedStatus,
-     assigned_department_id:assignedDepartmentId,
-     assigned_position:assignedPosition
+     full_name:fullNameValue,
+     email:emailValue,
+     role:assignedRole,
+     status:assignedStatus,
+     department_id:assignedDepartmentId,
+     position:assignedPosition
     });
     accountMutationPending=false;
     cancel();
@@ -244,6 +252,87 @@ async function loadAccountEditor(b,nav,profile,trigger){
   $('accountDepartmentRetry').onclick=()=>{cancel();loadAccountEditor(b,nav,profile,trigger);};
  }
 }
+async function loadAccountCreator(b,nav,trigger){
+ const manager=accountManager();
+ if(!manager||accountMutationPending)return;
+ const overlay=document.createElement('div');
+ overlay.className='fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4';
+ overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountCreateTitle" class="${CARD} w-full max-w-lg max-h-[90vh] overflow-y-auto"><h2 id="accountCreateTitle" class="font-bold text-sm">Create Account</h2><p class="mt-3 text-xs text-slate-500" role="status">Loading department options...</p><button id="accountCreateCancel" class="${GH} mt-3">Cancel</button></section>`;
+ b.appendChild(overlay);
+ let open=true;
+ const cancel=()=>{open=false;overlay.remove();if(trigger&&trigger.isConnected)trigger.focus();};
+ try{
+  const result=await window.MTDataService.select('departments',{columns:'id,name',order:{column:'name',ascending:true}});
+  const current=accountManager();
+  if(!open||!b.contains(overlay)||!current||current.id!==manager.id)return;
+  if(!Array.isArray(result.data))throw new Error('The department query returned an unexpected result.');
+  const departmentOptions=result.data.map(item=>`<option value="${esc(item.id)}">${esc(item.name||'Unnamed department')}</option>`).join('');
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountCreateTitle" class="${CARD} w-full max-w-lg max-h-[90vh] overflow-y-auto"><h2 id="accountCreateTitle" class="font-bold text-sm">Create Account</h2><form id="accountCreateForm" class="mt-4 space-y-3"><label class="block text-xs font-semibold text-slate-600">Full name<input name="full_name" type="text" class="${IN} mt-1 block w-full" required></label><label class="block text-xs font-semibold text-slate-600">Email<input name="email" type="email" class="${IN} mt-1 block w-full" required></label><label class="block text-xs font-semibold text-slate-600">Temporary password<input name="password" type="password" minlength="8" class="${IN} mt-1 block w-full" required></label><div class="grid sm:grid-cols-2 gap-3"><label class="block text-xs font-semibold text-slate-600">Role<select name="role" class="${IN} mt-1 block w-full" required>${ACCOUNT_ROLES.map(role=>`<option value="${role}">${ACCOUNT_ROLE_LABELS[role]}</option>`).join('')}</select></label><label class="block text-xs font-semibold text-slate-600">Initial status<select name="status" class="${IN} mt-1 block w-full" required><option value="pending">Pending</option><option value="active">Active</option></select></label></div><label class="block text-xs font-semibold text-slate-600">Department<select name="department_id" class="${IN} mt-1 block w-full"><option value="">No department</option>${departmentOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Position<input name="position" type="text" class="${IN} mt-1 block w-full"></label><div id="accountCreateFeedback"></div><div class="flex gap-2"><button type="submit" class="${BT}">Create account</button><button type="button" id="accountCreateCancelBottom" class="${GH}">Cancel</button></div></form></section>`;
+  $('accountCreateCancelBottom').onclick=cancel;
+  overlay.querySelector('input').focus();
+  const form=$('accountCreateForm');
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   if(accountMutationPending)return;
+   const values=new FormData(form);
+   const fullName=String(values.get('full_name')||'').trim();
+   const email=String(values.get('email')||'').trim();
+   const password=String(values.get('password')||'');
+   if(!fullName||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8){
+    $('accountCreateFeedback').innerHTML=accountFeedback('Enter a name, valid email and password of at least 8 characters.','error');return;
+   }
+   if(!window.confirm('Create this Supabase authentication account and linked personnel profile?'))return;
+   accountMutationPending=true;
+   const submit=form.querySelector('button[type="submit"]');
+   if(submit)submit.disabled=true;
+   $('accountCreateCancelBottom').disabled=true;
+   $('accountCreateFeedback').innerHTML=accountFeedback('Creating authentication account and personnel profile...','success');
+   try{
+    await window.MTDataService.accountManagement({
+     action:'create',
+     full_name:fullName,
+     email,
+     password,
+     role:String(values.get('role')||''),
+     status:String(values.get('status')||'pending'),
+     department_id:String(values.get('department_id')||'')||null,
+     position:String(values.get('position')||'').trim()||null
+    });
+    accountMutationPending=false;
+    cancel();
+    await liveMasterlist(b,nav,{notice:'Account and personnel profile created successfully.'});
+   }catch(error){
+    accountMutationPending=false;
+    const feedback=$('accountCreateFeedback');
+    if(feedback)feedback.innerHTML=accountFeedback('Could not create account: '+(error&&error.message?error.message:'Please try again.'),'error');
+    if(submit)submit.disabled=false;
+    $('accountCreateCancelBottom').disabled=false;
+   }
+  };
+ }catch(error){
+  if(!open||!b.contains(overlay))return;
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountCreateTitle" class="${CARD} w-full max-w-lg"><h2 id="accountCreateTitle" class="font-bold text-sm">Create Account</h2>${accountFeedback('Could not load departments: '+(error&&error.message?error.message:'Please try again.'),'error')}<button id="accountCreateCancel" class="${GH} mt-3">Cancel</button></section>`;
+  $('accountCreateCancel').onclick=cancel;
+ }
+}
+async function setAccountStatus(b,nav,profile,status,trigger){
+ const manager=accountManager();
+ if(!manager||accountMutationPending||['pending','active','suspended','inactive'].indexOf(status)===-1)return;
+ const labels={pending:'set pending',active:'activate',suspended:'suspend',inactive:'deactivate'};
+ if(!window.confirm('Confirm '+labels[status]+': '+(profile.full_name||profile.email||'this account')+'?'))return;
+ accountMutationPending=true;
+ if(trigger)trigger.disabled=true;
+ try{
+  if(!window.MTDataService||typeof window.MTDataService.accountManagement!=='function')throw new Error('The account-management service is unavailable.');
+  await window.MTDataService.accountManagement({action:'set-status',target_profile_id:profile.id,status});
+  accountMutationPending=false;
+  await liveMasterlist(b,nav,{selectedId:profile.id,notice:'Account status changed to '+ACCOUNT_STATUS_LABELS[status]+'.'});
+ }catch(error){
+  accountMutationPending=false;
+  if(trigger)trigger.disabled=false;
+  if(window.alert)window.alert('Could not change account status: '+(error&&error.message?error.message:'Please try again.'));
+ }
+}
 async function activateOjtAccount(b,nav,profile,trigger){
  const manager=accountManager();
  if(!manager||accountMutationPending||profile.role!=='intern'||profile.status!=='pending')return;
@@ -255,8 +344,14 @@ async function activateOjtAccount(b,nav,profile,trigger){
  if(feedback)feedback.outerHTML=accountFeedback('Checking OJT eligibility and activating account...','success');
  else if(button)button.insertAdjacentHTML('afterend',accountFeedback('Checking OJT eligibility and activating account...','success'));
  try{
-  if(!window.MTDataService||typeof window.MTDataService.rpc!=='function')throw new Error('The centralized profile service is unavailable.');
-  await window.MTDataService.rpc('activate_ojt_intern_account',{target_profile_id:profile.id});
+  if(!window.MTDataService)throw new Error('The account-management service is unavailable.');
+  if(typeof window.MTDataService.accountManagement==='function'){
+   await window.MTDataService.accountManagement({action:'set-status',target_profile_id:profile.id,status:'active'});
+  }else if(typeof window.MTDataService.rpc==='function'){
+   await window.MTDataService.rpc('activate_ojt_intern_account',{target_profile_id:profile.id});
+  }else{
+   throw new Error('The account-management service is unavailable.');
+  }
   accountMutationPending=false;
   await liveMasterlist(b,nav,{selectedId:profile.id,notice:'OJT intern account activation completed.'});
  }catch(error){
@@ -312,13 +407,25 @@ async function liveMasterlist(b,nav,refresh){
   const filtered=profiles.filter(p=>[p.full_name,p.email,accountDepartment(p),p.position,p.role,p.status].join(' ').toLowerCase().includes(q));
   if(!profiles.length)return '<p class="py-3 text-xs text-slate-500">No registered profiles found.</p>';
   if(!filtered.length)return '<p class="py-3 text-xs text-slate-500">No registered profiles match this search.</p>';
- return `<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="text-slate-500"><th class="py-2">Name</th><th>Email</th><th>Role</th><th>Department</th><th>Position</th><th>Status</th><th>Actions</th></tr></thead><tbody>${filtered.map(p=>`<tr class="border-t border-slate-100"><td class="py-2 font-semibold">${esc(p.full_name||'Unnamed account')}</td><td>${esc(p.email||'—')}</td><td>${esc(ACCOUNT_ROLE_LABELS[p.role]||p.role||'Unverified')}</td><td>${esc(accountDepartment(p)||'—')}</td><td>${esc(p.position||'—')}</td><td><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${accountStatusClass(p.status)}">${esc(ACCOUNT_STATUS_LABELS[p.status]||'Unverified')}</span></td><td class="whitespace-nowrap py-2"><div class="flex flex-wrap gap-1.5">${manager?`<button data-edit-account-id="${esc(p.id)}" class="${BT}" ${accountMutationPending?'disabled':''}>Edit</button>${p.role==='intern'&&p.status==='pending'?`<button data-activate-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Activate</button>`:''}`:`<button data-view-account-id="${esc(p.id)}" class="${GH}">View</button>`}</div></td></tr>`).join('')}</tbody></table></div>`;
+  const rows=filtered.map(p=>{
+   const lifecycle=manager?(
+    p.status==='active'
+     ?`<button data-suspend-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Suspend</button><button data-deactivate-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Deactivate</button>`
+     :p.status==='inactive'||p.status==='suspended'
+      ?`<button data-reactivate-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Reactivate</button>`
+      :p.status==='pending'&&p.role==='intern'
+       ?`<button data-activate-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Activate</button>`
+       :''
+   ):`<button data-view-account-id="${esc(p.id)}" class="${GH}">View</button>`;
+   return `<tr class="border-t border-slate-100"><td class="py-2 font-semibold">${esc(p.full_name||'Unnamed account')}</td><td>${esc(p.email||'—')}</td><td>${esc(ACCOUNT_ROLE_LABELS[p.role]||p.role||'Unverified')}</td><td>${esc(accountDepartment(p)||'—')}</td><td>${esc(p.position||'—')}</td><td><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${accountStatusClass(p.status)}">${esc(ACCOUNT_STATUS_LABELS[p.status]||'Unverified')}</span></td><td class="whitespace-nowrap py-2"><div class="flex flex-wrap gap-1.5">${manager?`<button data-edit-account-id="${esc(p.id)}" class="${BT}" ${accountMutationPending?'disabled':''}>Edit</button>${lifecycle}`:lifecycle}</div></td></tr>`;
+  }).join('');
+  return `<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="text-slate-500"><th class="py-2">Name</th><th>Email</th><th>Role</th><th>Department</th><th>Position</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`;
  };
  b.innerHTML=head('Account Management','Registered profiles. Account changes are managed through authorized workflows.')+nav+
   (refresh&&refresh.notice?accountFeedback(refresh.notice,'success'):'')+
- `<div class="${CARD}"><input id="mlQ" placeholder="Search name, email, department, position or status" class="${IN} w-full max-w-sm mb-3"><p class="mb-3 text-[11px] text-slate-500">${manager?'Edit personnel information without leaving the masterlist.':'View authorized personal details and profile requirements.'}</p><div id="mlT" class="overflow-x-auto">${render('')}</div></div>`;
+ `<div class="${CARD}">${manager?'<div class="mb-3"><button id="createAccountButton" class="'+BT+'">Create Account</button></div>':''}<input id="mlQ" placeholder="Search name, email, department, position or status" class="${IN} w-full max-w-sm mb-3"><p class="mb-3 text-[11px] text-slate-500">${manager?'Create and edit personnel accounts without leaving the masterlist.':'View authorized personal details and profile requirements.'}</p><div id="mlT" class="overflow-x-auto">${render('')}</div></div>`;
  $('mlQ').oninput=()=>{$('mlT').innerHTML=render($('mlQ').value)};
- b.onclick=async e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.sub){hrSub=t.dataset.sub;hrUI();return}if(t.dataset.editAccountId){const profile=profiles.find(p=>p.id===t.dataset.editAccountId);if(profile&&accountManager()&&!accountMutationPending)return loadAccountEditor(b,nav,profile,t);return}if(t.dataset.activateAccountId){const profile=profiles.find(p=>p.id===t.dataset.activateAccountId);if(profile&&accountManager())return activateOjtAccount(b,nav,profile,t);return}if(t.dataset.viewAccountId){const profile=profiles.find(p=>p.id===t.dataset.viewAccountId);if(profile&&accountViewer()&&!accountMutationPending)return liveAccountProfile(b,nav,profile)}};
+ b.onclick=async e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='createAccountButton'){if(accountManager())return loadAccountCreator(b,nav,t);return}if(t.dataset.sub){hrSub=t.dataset.sub;hrUI();return}if(t.dataset.editAccountId){const profile=profiles.find(p=>p.id===t.dataset.editAccountId);if(profile&&accountManager()&&!accountMutationPending)return loadAccountEditor(b,nav,profile,t);return}if(t.dataset.activateAccountId){const profile=profiles.find(p=>p.id===t.dataset.activateAccountId);if(profile&&accountManager())return activateOjtAccount(b,nav,profile,t);return}if(t.dataset.suspendAccountId){const profile=profiles.find(p=>p.id===t.dataset.suspendAccountId);if(profile&&accountManager())return setAccountStatus(b,nav,profile,'suspended',t);return}if(t.dataset.deactivateAccountId){const profile=profiles.find(p=>p.id===t.dataset.deactivateAccountId);if(profile&&accountManager())return setAccountStatus(b,nav,profile,'inactive',t);return}if(t.dataset.reactivateAccountId){const profile=profiles.find(p=>p.id===t.dataset.reactivateAccountId);if(profile&&accountManager())return setAccountStatus(b,nav,profile,'active',t);return}if(t.dataset.viewAccountId){const profile=profiles.find(p=>p.id===t.dataset.viewAccountId);if(profile&&accountViewer()&&!accountMutationPending)return liveAccountProfile(b,nav,profile)}};
 }
 async function mlUI(b,nav){
  if(window.MTAuth&&window.MTAuth.providerName()==='demo')return mlDemoUI(b,nav);

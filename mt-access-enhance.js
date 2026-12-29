@@ -487,7 +487,7 @@
       };
     });
     const save = $('setSaveAccount');
-    if (save) save.onclick = () => {
+    if (save) save.onclick = async () => {
       const next = {
         email: ($('setEmail')||{}).value || '',
         hideProfile: !($('setPrivProfile')||{}).checked,
@@ -498,6 +498,36 @@
       if (pin) next.pin = pin;
       const pass = ($('setPass')||{}).value;
       if (pass) next.passwordSet = true;
+      if (window.MT_FRONTEND_MODE === 'production') {
+        if (!window.MTAuth) return alert('Authentication is unavailable.');
+        const user = window.MTAuth.getUser ? window.MTAuth.getUser() : null;
+        if (!user) return alert('Sign in before changing account settings.');
+        save.disabled = true;
+        try {
+          if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email) && next.email !== String(user.email || '').trim()) {
+            const emailResult = await window.MTAuth.updateEmail(next.email);
+            if (!emailResult || !emailResult.ok) throw new Error(emailResult && emailResult.error || 'Email address could not be changed.');
+            if (window.MTDataService) {
+              await window.MTDataService.update('profiles', { email: next.email }, {
+                filters: [{ column: 'id', value: user.id }],
+                returning: 'id,email',
+                maybeSingle: true
+              });
+            }
+            user.email = next.email;
+          }
+          if (pass) {
+            const passwordResult = await window.MTAuth.changePassword(pass);
+            if (!passwordResult || !passwordResult.ok) throw new Error(passwordResult && passwordResult.error || 'Password could not be changed.');
+          }
+          alert('Account settings saved successfully.');
+        } catch (error) {
+          alert(error && error.message ? error.message : 'Account settings could not be saved.');
+        } finally {
+          save.disabled = false;
+        }
+        return;
+      }
       localStorage.setItem('mt_account', JSON.stringify(next));
       if (pin) {
         try {

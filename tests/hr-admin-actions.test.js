@@ -98,6 +98,10 @@ function setup(role, profileRows) {
       async rpc(name, args) {
         rpcCalls.push({ name, args });
         return { data: null, error: null };
+      },
+      async accountManagement(payload) {
+        rpcCalls.push({ name: 'account-management', args: payload });
+        return { ok: true };
       }
     },
     confirm: () => true,
@@ -109,7 +113,9 @@ function setup(role, profileRows) {
         assigned_role: 'intern',
         assigned_status: 'active',
         assigned_department_id: 'dept-1',
-        assigned_position: 'Updated Intern'
+        assigned_position: 'Updated Intern',
+        assigned_full_name: 'Sample Person',
+        assigned_email: 'person@example.test'
       }[name];
     }
   }
@@ -151,13 +157,16 @@ test('Management edits from a modal without leaving the masterlist', async () =>
   await form.onsubmit({ preventDefault() {} });
 
   assert.deepEqual(JSON.parse(JSON.stringify(rpcCalls)), [{
-    name: 'admin_update_profile',
+    name: 'account-management',
     args: {
+      action: 'update-profile',
       target_profile_id: 'person-1',
-      assigned_role: 'intern',
-      assigned_status: 'active',
-      assigned_department_id: 'dept-1',
-      assigned_position: 'Updated Intern'
+      full_name: 'Sample Person',
+      email: 'person@example.test',
+      role: 'intern',
+      status: 'active',
+      department_id: 'dept-1',
+      position: 'Updated Intern'
     }
   }]);
   assert.equal(selectCalls.filter(table => table === 'profiles').length, 2);
@@ -234,7 +243,7 @@ test('Management retains the pending OJT activation action without a View-to-Edi
   const activation = buttonTarget({ activateAccountId: 'pending-1' });
   await host.onclick({ target: activation });
   assert.deepEqual(JSON.parse(JSON.stringify(rpcCalls)), [{
-    name: 'activate_ojt_intern_account',
-    args: { target_profile_id: 'pending-1' }
+    name: 'account-management',
+    args: { action: 'set-status', target_profile_id: 'pending-1', status: 'active' }
   }]);
 });

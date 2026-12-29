@@ -487,6 +487,52 @@
       });
     },
 
+    accountManagement: async function (payload) {
+      requireAccess();
+      if (!client.auth || typeof client.auth.getSession !== 'function') {
+        fail('AUTH_UNAVAILABLE', 'The authenticated session is unavailable.');
+      }
+      var userId = authState.user.id;
+      var role = authState.user.role;
+      var generation = authGeneration;
+      var sessionResult = await client.auth.getSession();
+      if (sessionResult.error) throw makeError(sessionResult.error);
+      var session = sessionResult.data && sessionResult.data.session;
+      requireAccess();
+      if (!session || !session.access_token || !session.user || session.user.id !== userId ||
+          authState.user.id !== userId || authState.user.role !== role || authGeneration !== generation) {
+        fail('AUTH_REQUIRED', 'The authenticated session changed. Sign in again.');
+      }
+      var response = await fetch('/.netlify/functions/account-management', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + session.access_token
+        },
+        body: JSON.stringify(payload || {})
+      });
+      var data;
+      try { data = await response.json(); }
+      catch (error) { fail('ACCOUNT_MANAGEMENT_ERROR', 'The account-management service returned an invalid response.'); }
+      requireAccess();
+      if (authState.user.id !== userId || authState.user.role !== role || authGeneration !== generation) {
+        fail('AUTH_REQUIRED', 'The authenticated session changed.');
+      }
+      if (!response.ok) {
+        fail('ACCOUNT_MANAGEMENT_ERROR', data && data.error || 'The account-management request failed.');
+      }
+      recordActivity({
+        action: 'account.' + String(payload && payload.action || 'operation').replace(/[^a-z0-9]+/gi, '.').toLowerCase(),
+        module: 'Administrative Accounts',
+        entityType: 'profile',
+        entityId: payload && payload.target_profile_id ? String(payload.target_profile_id) : null,
+        description: 'Production account-management operation completed.',
+        result: 'success',
+        metadata: { operation: 'account_management' }
+      });
+      return data;
+    },
+
     logActivity: function (event) {
       requireAccess();
       return recordActivity(Object.assign({

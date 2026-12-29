@@ -205,6 +205,15 @@
           var profileValues = {};
           if (savedFullName) profileValues.full_name = savedFullName;
           if (savedEmail) profileValues.email = savedEmail;
+          if (savedEmail && savedEmail !== String(user.email || '').trim()) {
+            if (!window.MTAuth || typeof window.MTAuth.updateEmail !== 'function') {
+              throw new Error('Email changes are unavailable in the authentication service.');
+            }
+            var emailResult = await window.MTAuth.updateEmail(savedEmail);
+            if (!emailResult || !emailResult.ok) {
+              throw new Error(emailResult && emailResult.error ? emailResult.error : 'The email address could not be changed.');
+            }
+          }
           var profileResponse = await dataService.update('profiles', profileValues, {
             filters: [{ column: 'id', value: profileId }],
             returning: 'id,full_name,email',

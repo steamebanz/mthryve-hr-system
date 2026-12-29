@@ -180,6 +180,29 @@
       return publish({ ok: false, code: code, error: error });
     }
 
+    function denyAccountStatus(status) {
+      var messages = {
+        pending: 'Your account is pending Management approval.',
+        suspended: 'Access to your account is suspended. Contact Management.',
+        inactive: 'This account is inactive. Contact Management.'
+      };
+      var result = denied(status, messages[status]);
+      try {
+        return Promise.resolve(client.auth.signOut({ scope: 'local' })).then(function (signOutResult) {
+          if (signOutResult && signOutResult.error) {
+            console.error('[MT] Unable to clear the rejected authentication session.', signOutResult.error);
+          }
+          return result;
+        }, function (error) {
+          console.error('[MT] Unable to clear the rejected authentication session.', error);
+          return result;
+        });
+      } catch (error) {
+        console.error('[MT] Unable to clear the rejected authentication session.', error);
+        return Promise.resolve(result);
+      }
+    }
+
     function publicProfile(profile, authUser) {
       var department = profile.departments && profile.departments.name || '';
       var fullName = profile.full_name || profile.fullName || authUser.email || '';
@@ -242,9 +265,9 @@
         }
         if (response.data.status !== 'active') {
           var status = response.data.status;
-          if (status === 'pending') return denied('pending', 'Your account is pending Management approval.');
-          if (status === 'suspended') return denied('suspended', 'Access to your account is suspended. Contact Management.');
-          if (status === 'inactive') return denied('inactive', 'This account is inactive. Contact Management.');
+          if (status === 'pending' || status === 'suspended' || status === 'inactive') {
+            return await denyAccountStatus(status);
+          }
           return denied('invalid_status', 'Your account status could not be verified. Contact Management.');
         }
         if (!Object.prototype.hasOwnProperty.call(ROLE_LABELS, response.data.role)) {
@@ -331,6 +354,36 @@
           return { ok: true, message: 'If the account is eligible, a password reset email will be sent.' };
         } catch (error) {
           return { ok: false, code: 'network', error: 'Unable to reach the password recovery service. Try again later.' };
+        }
+      },
+      changePassword: async function (password) {
+        var value = String(password || '');
+        if (value.length < 8) {
+          return { ok: false, code: 'weak_password', error: 'Password must contain at least 8 characters.' };
+        }
+        try {
+          var result = await client.auth.updateUser({ password: value });
+          if (result.error) {
+            return { ok: false, code: 'password_update_failed', error: 'Password could not be changed. Sign in again and retry.' };
+          }
+          return { ok: true, message: 'Password changed successfully.' };
+        } catch (error) {
+          return { ok: false, code: 'network', error: 'Password could not be changed because the authentication service is unavailable.' };
+        }
+      },
+      updateEmail: async function (email) {
+        var value = String(email || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+          return { ok: false, code: 'invalid_email', error: 'Enter a valid email address.' };
+        }
+        try {
+          var result = await client.auth.updateUser({ email: value });
+          if (result.error) {
+            return { ok: false, code: 'email_update_failed', error: 'Email address could not be changed. Please try again.' };
+          }
+          return { ok: true, message: 'Email address updated. Confirm the change if verification is required.' };
+        } catch (error) {
+          return { ok: false, code: 'network', error: 'Email address could not be changed because the authentication service is unavailable.' };
         }
       },
       subscribe: function (callback) {
@@ -502,6 +555,18 @@
         return Promise.resolve({ ok: false, code: 'unsupported', error: 'Password recovery is unavailable in this sign-in mode.' });
       }
       return provider.resetPassword(email);
+    },
+    changePassword: function (password) {
+      if (typeof provider.changePassword !== 'function') {
+        return Promise.resolve({ ok: false, code: 'unsupported', error: 'Password changes are unavailable in this sign-in mode.' });
+      }
+      return provider.changePassword(password);
+    },
+    updateEmail: function (email) {
+      if (typeof provider.updateEmail !== 'function') {
+        return Promise.resolve({ ok: false, code: 'unsupported', error: 'Email changes are unavailable in this sign-in mode.' });
+      }
+      return provider.updateEmail(email);
     },
     onAuthStateChange: function (listener) {
       if (typeof listener !== 'function') return function () {};
