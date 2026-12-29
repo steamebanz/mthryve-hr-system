@@ -54,6 +54,7 @@ function setup(role, profileRows) {
     departments: { name: 'HR and Admin' }
   }];
   const selectCalls = [];
+  let profileSelectOptions = null;
   const rpcCalls = [];
   const profileComponents = [];
   const document = {
@@ -89,9 +90,12 @@ function setup(role, profileRows) {
       renderRequirements(container, profileId) { profileComponents.push(['requirements', profileId]); }
     },
     MTDataService: {
-      async select(table) {
+      async select(table, options) {
         selectCalls.push(table);
-        if (table === 'profiles') return { data: profile, error: null };
+        if (table === 'profiles') {
+          profileSelectOptions = options;
+          return { data: profile, error: null };
+        }
         if (table === 'departments') return { data: [{ id: 'dept-1', name: 'HR and Admin' }], error: null };
         throw new Error('Unexpected table: ' + table);
       },
@@ -128,7 +132,7 @@ function setup(role, profileRows) {
     alert() {},
     confirm() { return true; }
   });
-  return { window, host, user, form, elements, selectCalls, rpcCalls, profileComponents, getOverlay: () => overlay };
+  return { window, host, user, form, elements, selectCalls, profileSelectOptions: () => profileSelectOptions, rpcCalls, profileComponents, getOverlay: () => overlay };
 }
 
 function buttonTarget(dataset) {
@@ -143,15 +147,22 @@ function countMatches(text, regex) {
 }
 
 test('Management edits from a modal without leaving the masterlist', async () => {
-  const { window, host, form, rpcCalls, selectCalls, getOverlay } = setup('management');
+  const { window, host, form, rpcCalls, selectCalls, profileSelectOptions, getOverlay } = setup('management');
   await window.MTHR.render();
 
   assert.equal(countMatches(host.innerHTML, /data-edit-account-id=/g), 1);
+  assert.match(host.innerHTML, /<td class="py-2 font-semibold">Sample Person<\/td>/);
   assert.doesNotMatch(host.innerHTML, /data-view-account-id=/);
+  assert.match(profileSelectOptions().columns, /(?:^|,)full_name(?:,|$)/);
   await host.onclick({ target: buttonTarget({ editAccountId: 'person-1' }) });
 
   assert.match(getOverlay().innerHTML, /role="dialog"/);
   assert.match(getOverlay().innerHTML, /id="accountEditForm"/);
+  assert.match(getOverlay().innerHTML, /Edit Account: Sample Person/);
+  assert.match(getOverlay().className, /bg-slate-950\/65/);
+  assert.match(getOverlay().className, /backdrop-blur-sm/);
+  assert.match(getOverlay().innerHTML, /shadow-2xl ring-1 ring-black\/10/);
+  assert.match(getOverlay().innerHTML, /focus:ring-2/);
   assert.match(host.innerHTML, /data-edit-account-id=/);
   assert.doesNotMatch(host.innerHTML, /Account Details &amp; Requirements/);
   await form.onsubmit({ preventDefault() {} });
@@ -173,6 +184,28 @@ test('Management edits from a modal without leaving the masterlist', async () =>
   assert.match(host.innerHTML, /Account changes saved successfully/);
   assert.doesNotMatch(host.innerHTML, /data-view-account-id=/);
   assert.equal(countMatches(host.innerHTML, /data-edit-account-id=/g), 1);
+});
+
+test('missing full name stays explicit and is never inferred from the email address', async () => {
+  const profile = [{
+    id: 'person-2',
+    email: 'registered.person@example.test',
+    full_name: ' ',
+    role: 'intern',
+    status: 'active',
+    department_id: 'dept-1',
+    position: 'Intern',
+    departments: { name: 'HR and Admin' }
+  }];
+  const { window, host, getOverlay } = setup('management', profile);
+  await window.MTHR.render();
+  assert.match(host.innerHTML, /<td class="py-2 font-semibold">Unnamed account<\/td>/);
+  assert.doesNotMatch(host.innerHTML, /<td class="py-2 font-semibold">registered\.person@example\.test<\/td>/);
+
+  await host.onclick({ target: buttonTarget({ editAccountId: 'person-2' }) });
+  assert.match(getOverlay().innerHTML, /Edit Account: Unnamed account/);
+  assert.doesNotMatch(getOverlay().innerHTML, /Edit Account: registered\.person@example\.test/);
+  assert.match(getOverlay().innerHTML, /name="assigned_full_name"[^>]*value=""/);
 });
 
 test('production Account Management renders in its supplied host only for Management', async () => {

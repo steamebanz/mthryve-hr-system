@@ -116,6 +116,11 @@ function accountManager(){
  const user=window.MTAuth&&window.MTAuth.getUser();
  return user&&user.role==='management'?user:null
 }
+function accountFullName(profile){
+ const value=profile&&typeof profile.full_name==='string'?profile.full_name:
+  profile&&typeof profile.fullName==='string'?profile.fullName:'';
+ return value.trim()
+}
 function accountDepartment(profile){const relation=profile.departments;if(Array.isArray(relation))return relation[0]&&relation[0].name||'';return relation&&relation.name||''}
 function accountStatusClass(status){return status==='active'?'bg-emerald-100 text-emerald-800':status==='pending'?'bg-amber-100 text-amber-800':status==='suspended'?'bg-rose-100 text-rose-800':'bg-slate-100 text-slate-700'}
 function accountFeedback(message,type){
@@ -147,8 +152,8 @@ async function loadAccountEditor(b,nav,profile,trigger){
  const manager=accountManager();
  if(!manager)return liveMasterlist(b,nav);
  const overlay=document.createElement('div');
- overlay.className='fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/50 p-4';
- overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-lg"><h2 id="accountEditTitle" class="font-bold text-sm">Edit Account</h2><p class="mt-3 text-xs text-slate-500" role="status">Loading department options...</p><button id="accountEditCancel" class="${GH} mt-3">Cancel</button></section>`;
+ overlay.className='fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/65 p-4 backdrop-blur-sm sm:p-6';
+ overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-xl border-slate-300 p-5 shadow-2xl ring-1 ring-black/10 sm:p-6"><h2 id="accountEditTitle" class="font-bold text-base text-slate-900">Edit Account</h2><p class="mt-4 text-sm text-slate-600" role="status">Loading department options...</p><button id="accountEditCancel" class="${GH} mt-4">Cancel</button></section>`;
  b.appendChild(overlay);
  let open=true;
  const cancel=()=>{open=false;overlay.remove();if(trigger&&trigger.isConnected)trigger.focus();};
@@ -181,7 +186,10 @@ async function loadAccountEditor(b,nav,profile,trigger){
    ACCOUNT_ROLES.map(role=>`<option value="${role}" ${profile.role===role?'selected':''}>${ACCOUNT_ROLE_LABELS[role]}</option>`).join('');
   const statusOptions=(ACCOUNT_STATUSES.indexOf(profile.status)===-1?`<option value="${esc(profile.status)}" selected>${esc(profile.status||'Unverified status')}</option>`:'')+
    ACCOUNT_STATUSES.map(value=>`<option value="${value}" ${profile.status===value?'selected':''}>${ACCOUNT_STATUS_LABELS[value]}</option>`).join('');
-  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-lg max-h-[90vh] overflow-y-auto"><h2 id="accountEditTitle" class="font-bold text-sm">Edit Account</h2><form id="accountEditForm" class="mt-4 space-y-3"><p class="text-sm font-bold text-slate-800">${esc(profile.full_name||'Unnamed account')}</p><label class="block text-xs font-semibold text-slate-600">Full name<input name="assigned_full_name" type="text" class="${IN} mt-1 block w-full" value="${esc(profile.full_name||'')}" required></label><label class="block text-xs font-semibold text-slate-600">Email<input name="assigned_email" type="email" class="${IN} mt-1 block w-full" value="${esc(profile.email||'')}" required></label><label class="block text-xs font-semibold text-slate-600">Role<select name="assigned_role" class="${IN} mt-1 block w-full" required>${roleOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Status<select name="assigned_status" class="${IN} mt-1 block w-full" required>${statusOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Department<select name="assigned_department_id" class="${IN} mt-1 block w-full">${departmentOptions}</select></label><label class="block text-xs font-semibold text-slate-600">Position<input name="assigned_position" type="text" class="${IN} mt-1 block w-full" value="${esc(profile.position==null?'':profile.position)}"></label><div id="accountEditFeedback"></div><div class="flex gap-2"><button type="submit" class="${BT}" ${accountMutationPending?'disabled':''}>Save changes</button><button type="button" id="accountEditCancelBottom" class="${GH}">Cancel</button></div></form></section>`;
+  const fullName=accountFullName(profile);
+  const displayName=fullName||'Unnamed account';
+  const fieldClass=IN+' mt-1 block w-full border-slate-300 bg-white text-slate-900 focus:border-thryve-600 focus:outline-none focus:ring-2 focus:ring-thryve-600/30';
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} max-h-[calc(100vh-2rem)] w-full max-w-xl overflow-y-auto border-slate-300 p-5 shadow-2xl ring-1 ring-black/10 sm:max-h-[calc(100vh-3rem)] sm:p-6"><div class="border-b border-slate-200 pb-4"><h2 id="accountEditTitle" class="text-base font-bold text-slate-900">Edit Account: ${esc(displayName)}</h2><p class="mt-1 text-xs text-slate-600">Update the selected personnel profile and account settings.</p></div><form id="accountEditForm" class="mt-5 space-y-4"><label class="block text-xs font-semibold text-slate-700">Full name<input name="assigned_full_name" type="text" class="${fieldClass}" value="${esc(fullName)}" required></label><label class="block text-xs font-semibold text-slate-700">Email<input name="assigned_email" type="email" class="${fieldClass}" value="${esc(profile.email||'')}" required></label><label class="block text-xs font-semibold text-slate-700">Role<select name="assigned_role" class="${fieldClass}" required>${roleOptions}</select></label><label class="block text-xs font-semibold text-slate-700">Status<select name="assigned_status" class="${fieldClass}" required>${statusOptions}</select></label><label class="block text-xs font-semibold text-slate-700">Department<select name="assigned_department_id" class="${fieldClass}">${departmentOptions}</select></label><label class="block text-xs font-semibold text-slate-700">Position<input name="assigned_position" type="text" class="${fieldClass}" value="${esc(profile.position==null?'':profile.position)}"></label><div id="accountEditFeedback"></div><div class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4"><button type="submit" class="${BT} px-4 py-2" ${accountMutationPending?'disabled':''}>Save changes</button><button type="button" id="accountEditCancelBottom" class="${GH} px-4 py-2">Cancel</button></div></form></section>`;
   $('accountEditCancelBottom').onclick=cancel;
   overlay.querySelector('select').focus();
   const form=$('accountEditForm');
@@ -248,7 +256,7 @@ async function loadAccountEditor(b,nav,profile,trigger){
   const currentUser=accountManager();
   if(!open||!b.contains(overlay)||!currentUser||currentUser.id!==manager.id)return;
   const message=error&&error.message?error.message:'Unable to load department options.';
-  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-lg"><h2 id="accountEditTitle" class="font-bold text-sm">Edit Account</h2>${accountFeedback('Could not load departments: '+message,'error')}<button id="accountEditCancel" class="${GH} mt-3">Cancel</button><button id="accountDepartmentRetry" class="${BT} mt-3">Retry</button></section>`;
+  overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="accountEditTitle" class="${CARD} w-full max-w-xl border-slate-300 p-5 shadow-2xl ring-1 ring-black/10 sm:p-6"><h2 id="accountEditTitle" class="font-bold text-base text-slate-900">Edit Account</h2>${accountFeedback('Could not load departments: '+message,'error')}<div class="mt-4 flex flex-wrap gap-2"><button id="accountEditCancel" class="${GH} px-4 py-2">Cancel</button><button id="accountDepartmentRetry" class="${BT} px-4 py-2">Retry</button></div></section>`;
   $('accountEditCancel').onclick=cancel;
   $('accountEditCancel').focus();
   $('accountDepartmentRetry').onclick=()=>{cancel();loadAccountEditor(b,nav,profile,trigger);};
@@ -407,7 +415,7 @@ async function liveMasterlist(b,nav,refresh){
  const manager=!!accountManager();
  const render=term=>{
   const q=String(term||'').trim().toLowerCase();
-  const filtered=profiles.filter(p=>[p.full_name,p.email,accountDepartment(p),p.position,p.role,p.status].join(' ').toLowerCase().includes(q));
+  const filtered=profiles.filter(p=>[accountFullName(p),p.email,accountDepartment(p),p.position,p.role,p.status].join(' ').toLowerCase().includes(q));
   if(!profiles.length)return '<p class="py-3 text-xs text-slate-500">No registered profiles found.</p>';
   if(!filtered.length)return '<p class="py-3 text-xs text-slate-500">No registered profiles match this search.</p>';
   const rows=filtered.map(p=>{
@@ -420,7 +428,7 @@ async function liveMasterlist(b,nav,refresh){
        ?`<button data-activate-account-id="${esc(p.id)}" class="${GH}" ${accountMutationPending?'disabled':''}>Activate</button>`
        :''
    ):`<button data-view-account-id="${esc(p.id)}" class="${GH}">View</button>`;
-   return `<tr class="border-t border-slate-100"><td class="py-2 font-semibold">${esc(p.full_name||'Unnamed account')}</td><td>${esc(p.email||'—')}</td><td>${esc(ACCOUNT_ROLE_LABELS[p.role]||p.role||'Unverified')}</td><td>${esc(accountDepartment(p)||'—')}</td><td>${esc(p.position||'—')}</td><td><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${accountStatusClass(p.status)}">${esc(ACCOUNT_STATUS_LABELS[p.status]||'Unverified')}</span></td><td class="whitespace-nowrap py-2"><div class="flex flex-wrap gap-1.5">${manager?`<button data-edit-account-id="${esc(p.id)}" class="${BT}" ${accountMutationPending?'disabled':''}>Edit</button>${lifecycle}`:lifecycle}</div></td></tr>`;
+   return `<tr class="border-t border-slate-100"><td class="py-2 font-semibold">${esc(accountFullName(p)||'Unnamed account')}</td><td>${esc(p.email||'—')}</td><td>${esc(ACCOUNT_ROLE_LABELS[p.role]||p.role||'Unverified')}</td><td>${esc(accountDepartment(p)||'—')}</td><td>${esc(p.position||'—')}</td><td><span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${accountStatusClass(p.status)}">${esc(ACCOUNT_STATUS_LABELS[p.status]||'Unverified')}</span></td><td class="whitespace-nowrap py-2"><div class="flex flex-wrap gap-1.5">${manager?`<button data-edit-account-id="${esc(p.id)}" class="${BT}" ${accountMutationPending?'disabled':''}>Edit</button>${lifecycle}`:lifecycle}</div></td></tr>`;
   }).join('');
   return `<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead><tr class="text-slate-500"><th class="py-2">Name</th><th>Email</th><th>Role</th><th>Department</th><th>Position</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`;
  };
