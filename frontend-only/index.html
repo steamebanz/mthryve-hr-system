@@ -4,6 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MThryve Central Hub</title>
+  <script>
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            thryve: {
+              50: "#f0fdf4",
+              100: "#dcfce7",
+              500: "#28C76F",
+              600: "#10B981",
+              700: "#00C853",
+              800: "#0B3C18",
+              900: "#022C0E"
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="../frontend only/styles.css">
   <style>
     .auth-gate { position:fixed; inset:0; z-index:200; display:grid; place-items:center; padding:24px; background:linear-gradient(135deg,#063d2c,#08774c); }
@@ -73,6 +94,7 @@
   <script src="../mt-oic-assigned-personnel.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../cloud.js"></script>
+  <script src="../modules.js"></script>
   <script src="../frontend only/mock-data.js"></script>
   <script src="../frontend only/app.js"></script>
   <script src="./production-auth.js"></script>

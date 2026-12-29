@@ -303,10 +303,6 @@
       '<span class="nav-icon">' + item[2] + '</span><span>' + item[1] + '</span></button>'
     ).join("");
     document.querySelectorAll("[data-page]").forEach((button) => button.onclick = () => {
-      if (button.dataset.page === "account-management") {
-        window.location.href = "../index.html#/hr-admin";
-        return;
-      }
       state.page = button.dataset.page;
       $("sidebar").classList.remove("open");
       render();
@@ -2944,6 +2940,9 @@
   }
 
   function render() {
+    if (state.page === "account-management" && state.role !== "management") {
+      state.page = "dashboard";
+    }
     if (state.role === "oic" && !window.MTOICDemoHelpers.isPageAllowed(state.page)) {
       state.page = "dashboard";
     }
@@ -2974,6 +2973,16 @@
       onboarding:hrInternOnboarding
     };
     const renderer = renderers[state.page] || dashboard;
+    if (state.page === "account-management") {
+      $("page-root").innerHTML = '<div id="tab-hr-content" class="account-management-page"></div>';
+      const accountHost = $("tab-hr-content");
+      if (window.MTHR && typeof window.MTHR.renderAccountManagement === "function") {
+        window.MTHR.renderAccountManagement(accountHost);
+      } else {
+        accountHost.innerHTML = '<p class="danger-text" role="alert">Account Management is unavailable. Please refresh and try again.</p>';
+      }
+      return;
+    }
     $("page-root").innerHTML = renderer();
     document.querySelectorAll("[data-go-page]").forEach((button) => button.onclick = () => {
       state.page = button.dataset.goPage;

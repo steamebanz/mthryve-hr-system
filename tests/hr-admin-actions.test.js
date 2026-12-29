@@ -175,6 +175,20 @@ test('Management edits from a modal without leaving the masterlist', async () =>
   assert.equal(countMatches(host.innerHTML, /data-edit-account-id=/g), 1);
 });
 
+test('production Account Management renders in its supplied host only for Management', async () => {
+  const manager = setup('management');
+  await manager.window.MTHR.renderAccountManagement(manager.host);
+  assert.match(manager.host.innerHTML, /Account Management/);
+  assert.match(manager.host.innerHTML, /id="createAccountButton"/);
+  assert.match(manager.host.innerHTML, /data-suspend-account-id="person-1"/);
+
+  const hrAdmin = setup('hr_admin');
+  await hrAdmin.window.MTHR.renderAccountManagement(hrAdmin.host);
+  assert.match(hrAdmin.host.innerHTML, /Management access is required/);
+  assert.doesNotMatch(hrAdmin.host.innerHTML, /createAccountButton|data-(?:suspend|deactivate|reactivate|activate)-account-id/);
+  assert.equal(hrAdmin.selectCalls.includes('profiles'), false);
+});
+
 test('cancelling account edit closes the modal without saving or replacing the masterlist', async () => {
   const { window, host, elements, rpcCalls, getOverlay } = setup('management');
   await window.MTHR.render();

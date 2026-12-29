@@ -96,14 +96,16 @@ const ACCOUNT_ROLES=Object.keys(ACCOUNT_ROLE_LABELS);
 const ACCOUNT_STATUSES=Object.keys(ACCOUNT_STATUS_LABELS);
 const ACCOUNT_VIEW_ROLES=['management','hr_admin','hr_intern'];
 var liveAccountOwner=null;
+var liveAccountHost=null;
 var accountMutationPending=false;
 var accountLoadSequence=0;
 if(window.MTAuth)window.MTAuth.onAuthStateChange(state=>{
  const user=state&&state.user;
  if(liveAccountOwner&&(!user||user.id!==liveAccountOwner||ACCOUNT_VIEW_ROLES.indexOf(user.role)===-1)){
   accountLoadSequence++;
-  const host=$('tab-hr-content');if(host)host.innerHTML='';
+  const host=liveAccountHost||$('tab-hr-content');if(host)host.innerHTML='';
   liveAccountOwner=null;
+  liveAccountHost=null;
  }
 });
 function accountViewer(){
@@ -367,6 +369,7 @@ async function activateOjtAccount(b,nav,profile,trigger){
 }
 async function liveMasterlist(b,nav,refresh){
  const sequence=++accountLoadSequence;
+ liveAccountHost=b;
  const user=window.MTAuth&&window.MTAuth.getUser();
  const shell=content=>{b.innerHTML=head('Account Management','Registered profiles. Account changes are managed through authorized workflows.')+nav+`<div class="${CARD}">${content}</div>`};
  if(!user){shell('<p class="text-xs text-rose-700">Sign in with an active account to view profiles.</p>');return}
@@ -491,10 +494,20 @@ async function sugUI(){cur='suggest';const b=cont();initRT();const L=(await DL.l
  b.querySelectorAll('[data-ss]').forEach(s=>s.onchange=async()=>{const r=L.find(x=>x.id===s.dataset.ss);await DL.upd(r.id,{...r.data,status:s.value})})}
 /* ---------- wiring ---------- */
 const R={hr:hrUI,liveops:liveUI,creatives:creUI,ecommerce:ecoUI,interns:intUI,suggest:sugUI};
-window.MTHR={render:hrUI};
+async function renderAccountManagement(host){
+ if(!host)return;
+ if(!accountManager()){
+  host.innerHTML='<div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Management access is required to manage accounts.</div>';
+  return;
+ }
+ return liveMasterlist(host,'');
+}
+window.MTHR={render:hrUI,renderAccountManagement};
 window.addEventListener('load',()=>{
- const base=$('nav-home'),b=base.cloneNode(true);b.id='nav-suggest';b.dataset.modes='admin,emp,intern';b.setAttribute('onclick',"switchTab('suggest')");b.innerHTML='<i class="fa-solid fa-lightbulb w-5 text-center mr-3 text-base text-thryve-500"></i><span>Suggestion Box</span>';base.after(b);
- const d=document.createElement('div');d.id='tab-suggest-content';d.className='tab-content space-y-6 hidden';$('tab-home-content').parentNode.appendChild(d);
+ const base=$('nav-home'),home=$('tab-home-content');
+ if(!base||!home||typeof window.switchTab!=='function')return;
+ const b=base.cloneNode(true);b.id='nav-suggest';b.dataset.modes='admin,emp,intern';b.setAttribute('onclick',"switchTab('suggest')");b.innerHTML='<i class="fa-solid fa-lightbulb w-5 text-center mr-3 text-base text-thryve-500"></i><span>Suggestion Box</span>';base.after(b);
+ const d=document.createElement('div');d.id='tab-suggest-content';d.className='tab-content space-y-6 hidden';home.parentNode.appendChild(d);
  const st=switchTab;switchTab=function(id){st(id);cur=R[id]?id:null;if(R[id]&&id!=='hr')R[id]()};
  const op=window.MTX&&window.MTX.photo;if(op)window.MTX.photo=function(i){const f=i.files[0];op(i);if(!S()||!ME()||!f||!/^image\//.test(f.type))return;const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const m=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,256,256);c.toBlob(async bl=>{const p=`${ME().id}/profile_photo-${Date.now()}.jpg`,u=await S().storage.from('requirements').upload(p,bl,{contentType:'image/jpeg'});if(!u.error)await S().from('requirements').upsert({user_id:ME().id,doc_type:'profile_photo',file_path:p,file_name:'photo.jpg',status:'submitted'},{onConflict:'user_id,doc_type'})},'image/jpeg',.8)};im.src=rd.result};rd.readAsDataURL(f)}});
 })();

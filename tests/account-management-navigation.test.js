@@ -5,15 +5,23 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const appSource = fs.readFileSync(path.join(root, 'frontend only', 'app.js'), 'utf8');
-const accessSource = fs.readFileSync(path.join(root, 'mt-access-control.js'), 'utf8');
 const modulesSource = fs.readFileSync(path.join(root, 'modules.js'), 'utf8');
+const entrySource = fs.readFileSync(path.join(root, 'frontend-only', 'index.html'), 'utf8');
 
-test('Management has a separate route to the existing Account Management workspace', () => {
+test('Management navigation renders Account Management inside the production app', () => {
   assert.match(appSource, /const management = \[\s*\["hr","HR & Admin","♙"\],\s*\["account-management","Account Management","♙"\]/);
-  assert.match(appSource, /button\.dataset\.page === "account-management"[\s\S]*?window\.location\.href = "\.\.\/index\.html#\/hr-admin"/);
-  assert.match(accessSource, /hr: '#\/hr-admin'/);
-  assert.match(accessSource, /if \(id === 'hr'\) \{\s*if \(window\.MTHR && typeof window\.MTHR\.render === 'function'\) window\.MTHR\.render\(\)/);
+  assert.doesNotMatch(appSource, /location\.href\s*=\s*"\.\.\/index\.html#\/hr-admin"/);
+  assert.match(appSource, /state\.page === "account-management"[\s\S]*?id="tab-hr-content"[\s\S]*?window\.MTHR\.renderAccountManagement\(accountHost\)/);
+  assert.match(entrySource, /<script src="\.\.\/modules\.js"><\/script>/);
+  assert.match(entrySource, /cdn\.tailwindcss\.com/);
+});
+
+test('Account Management renderer is Management-only and reuses the existing operations', () => {
+  assert.match(appSource, /state\.page === "account-management" && state\.role !== "management"/);
+  assert.match(modulesSource, /async function renderAccountManagement\(host\)[\s\S]*?if\(!accountManager\(\)\)[\s\S]*?return liveMasterlist\(host,''\)/);
   assert.match(modulesSource, /async function hrUI\(\)[\s\S]*?providerName\(\)!=='demo'\)return liveMasterlist\(b,''/);
+  assert.match(modulesSource, /window\.MTDataService\.accountManagement\(/);
+  assert.match(modulesSource, /window\.MTHR=\{render:hrUI,renderAccountManagement\}/);
 });
 
 test('HR & Admin continues to retain the Personnel Management page route', () => {
