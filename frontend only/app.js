@@ -66,6 +66,9 @@
     emergencyRelationship:"",
     acknowledgements:[]
   };
+  let productionApplicants = { owner:"", status:"idle", rows:[], error:"" };
+  let productionApplicantsSequence = 0;
+  let productionApplicantsRequest = null;
 
   function applyAccountProfile() {
     if (productionMode) return;
@@ -210,6 +213,55 @@
       contractorRecordsByAccount: state.contractorRecordsByAccount,
       hrInternRecordsByAccount: state.hrInternRecordsByAccount
     }));
+  }
+  function productionApplicantManager() {
+    const user = window.MTAuth && typeof window.MTAuth.getUser === "function" ? window.MTAuth.getUser() : null;
+    return productionMode && user && user.status === "active" &&
+      ["management","hr_admin"].includes(user.role) ? user : null;
+  }
+  function resetProductionApplicants() {
+    productionApplicantsSequence++;
+    productionApplicantsRequest = null;
+    productionApplicants = { owner:"", status:"idle", rows:[], error:"" };
+    state.data.applicants = [];
+  }
+  function loadProductionApplicants(force) {
+    const user = productionApplicantManager();
+    if (!user) return Promise.resolve(false);
+    const owner = user.id + "|" + user.role;
+    if (!force && productionApplicants.owner === owner && productionApplicants.status === "ready") {
+      state.data.applicants = productionApplicants.rows;
+      return Promise.resolve(true);
+    }
+    if (!force && productionApplicants.owner === owner && productionApplicants.status === "loading") {
+      return productionApplicantsRequest || Promise.resolve(false);
+    }
+    const request = ++productionApplicantsSequence;
+    productionApplicants = { owner:owner, status:"loading", rows:[], error:"" };
+    productionApplicantsRequest = Promise.resolve().then(() => {
+      if (!window.MTProductionApplicants || typeof window.MTProductionApplicants.load !== "function") {
+        throw new Error("The persistent applicant service is unavailable.");
+      }
+      return window.MTProductionApplicants.load();
+    }).then((rows) => {
+      const current = productionApplicantManager();
+      if (request !== productionApplicantsSequence || !current || current.id !== user.id || current.role !== user.role) return false;
+      if (!Array.isArray(rows)) throw new Error("Applicant records returned an invalid response.");
+      productionApplicants = { owner:owner, status:"ready", rows, error:"" };
+      state.data.applicants = rows;
+      if (state.page === "manpower") render();
+      return true;
+    }).catch((error) => {
+      const current = productionApplicantManager();
+      if (request !== productionApplicantsSequence || !current || current.id !== user.id || current.role !== user.role) return false;
+      productionApplicants = {
+        owner:owner, status:"error", rows:[],
+        error:error && error.message ? error.message : "Applicant records could not be loaded."
+      };
+      if (state.page === "manpower") render();
+      return false;
+    });
+    return productionApplicantsRequest;
   }
   function toast(message) {
     const node = document.createElement("div");
@@ -1891,6 +1943,38 @@
   function hrAdminManpower() {
     const tabs = ["Personnel","Requisitions","ATS","Assignments"];
     if (!tabs.includes(state.hrAdminManpowerTab)) state.hrAdminManpowerTab = "Personnel";
+    if (productionMode && state.hrAdminManpowerTab === "ATS") {
+      const user = productionApplicantManager();
+      const tabMarkup = '<div class="tabs">' + tabs.map((tab) => '<button class="tab ' + (state.hrAdminManpowerTab === tab ? "active" : "") +
+        '" data-hr-admin-manpower-tab="' + esc(tab) + '">' + esc(tab) + '</button>').join("") + '</div>';
+      const action = '<button class="primary create-action" id="hr-admin-add-applicant">Add Applicant</button>';
+      if (!user) {
+        return header("Personnel & ATS", "Personnel, requisition capacity, applicant stages, and assignments", action) +
+          tabMarkup + '<div class="card card-pad"><p class="danger-text" role="alert">An active Management or HR Admin account is required.</p></div>';
+      }
+      if (productionApplicants.owner !== user.id + "|" + user.role || productionApplicants.status === "idle") {
+        setTimeout(() => loadProductionApplicants(true));
+        productionApplicants = { owner:user.id + "|" + user.role, status:"loading", rows:[], error:"" };
+      }
+      if (productionApplicants.status !== "ready") {
+        const loading = productionApplicants.status === "loading";
+        const message = loading ? "Loading applicant records..." :
+          "Applicant records could not be loaded: " + (productionApplicants.error || "Please retry.");
+        setTimeout(() => {
+          document.querySelectorAll("[data-hr-admin-manpower-tab]").forEach((button) => {
+            button.onclick = () => { state.hrAdminManpowerTab = button.dataset.hrAdminManpowerTab; render(); };
+          });
+          const add = $("hr-admin-add-applicant");
+          if (add) add.onclick = () => createHrAdminApplicant();
+          const retry = $("hr-admin-applicants-retry");
+          if (retry) retry.onclick = () => loadProductionApplicants(true);
+        });
+        return header("Personnel & ATS", "Personnel, requisition capacity, applicant stages, and assignments", action) +
+          tabMarkup + '<div class="card card-pad"><p role="' + (loading ? "status" : "alert") + '">' + esc(message) + '</p>' +
+          (loading ? "" : '<button type="button" class="secondary mt-3" id="hr-admin-applicants-retry">Retry</button>') + '</div>';
+      }
+      state.data.applicants = productionApplicants.rows;
+    }
     if (productionMode && state.hrAdminManpowerTab === "Personnel") {
       setTimeout(() => {
         document.querySelectorAll("[data-hr-admin-manpower-tab]").forEach((button) => {
@@ -2079,6 +2163,40 @@
       if (!name || !position || !department || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
         toast("Enter an applicant name, position, department, and valid email address.");
         return;
+      }
+      if (productionMode) {
+        const user = productionApplicantManager();
+        const submit = event.currentTarget.querySelector('button[type="submit"]');
+        if (!user || !window.MTProductionApplicants || typeof window.MTProductionApplicants.create !== "function") {
+          toast("An active Management or HR Admin account and the persistent applicant service are required.");
+          return;
+        }
+        const originalLabel = submit ? submit.textContent : "Create Applicant";
+        if (submit) {
+          submit.disabled = true;
+          submit.textContent = "Saving...";
+        }
+        return window.MTProductionApplicants.create({
+          name, email, phone:String(form.get("phone") || "").trim(), position, department
+        }).then((created) => {
+          if (!created || !created.id) throw new Error("The applicant could not be confirmed as saved.");
+          closeModal();
+          return loadProductionApplicants(true).then((loaded) => {
+            if (!loaded || !productionApplicants.rows.some((row) => row.id === created.id)) {
+              toast("Applicant was saved, but the ATS list could not confirm it. Use Retry before creating it again.");
+              return;
+            }
+            state.hrAdminManpowerSearch = "";
+            toast("Applicant added to the ATS.");
+            render();
+          });
+        }).catch((error) => {
+          if (submit) {
+            submit.disabled = false;
+            submit.textContent = originalLabel;
+          }
+          toast("Could not save applicant: " + (error && error.message ? error.message : "Please try again."));
+        });
       }
       state.data.applicants.unshift({
         id:"APP-" + Date.now(), name, email, phone:String(form.get("phone") || "").trim(),
@@ -3160,6 +3278,7 @@
       ? "contractor"
       : profile.role;
     if (!roleNames[normalized] || profile.status !== "active") return false;
+    if (productionApplicants.owner && productionApplicants.owner !== profile.id + "|" + normalized) resetProductionApplicants();
     state.role = normalized;
     state.page = "dashboard";
     state.profileName = profile.fullName || profile.full_name || profile.email || "";
@@ -3174,6 +3293,7 @@
 
   window.MTFrontendDeactivate = function() {
     if (!productionMode) return;
+    resetProductionApplicants();
     state.role = "management";
     state.page = "dashboard";
     state.profileName = "";
