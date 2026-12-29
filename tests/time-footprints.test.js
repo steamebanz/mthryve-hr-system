@@ -336,6 +336,31 @@ test('OIC attendance and OJT reads are scoped to active assigned profile IDs', a
   assert.match(unavailable.button('mtTfSection').innerHTML, /Assignment read denied/);
 });
 
+test('OIC OJT progress includes linked statuses and names assigned people without masterlist links', async () => {
+  const page = createPage('oic', {
+    assignedProfiles: [
+      { id: 'profile-samantha', full_name: 'Samantha Nicole', role: 'intern', status: 'active', position: 'Marketing Intern' },
+      { id: 'profile-von', full_name: 'Von Mark Sara', role: 'independent_contractor', status: 'active', position: 'Production Repacker' }
+    ],
+    profiles: [
+      { id: 'profile-samantha', full_name: 'Samantha Nicole' },
+      { id: 'profile-von', full_name: 'Von Mark Sara' }
+    ],
+    ojt: [{
+      id: 'ojt-samantha', profile_id: 'profile-samantha', status: 'For Start',
+      required_hours: 240, rendering_hours: 42.5
+    }]
+  });
+  await page.open();
+  page.section('hours');
+  assert.match(page.button('mtTfSection').innerHTML, /Samantha Nicole/);
+  assert.match(page.button('mtTfSection').innerHTML, /Von Mark Sara/);
+  assert.match(page.button('mtHoursRows').innerHTML, /For Start/);
+  assert.match(page.button('mtHoursRows').innerHTML, /42\.50/);
+  assert.match(page.button('mtTfSection').innerHTML, /No linked OJT record/);
+  assert.doesNotMatch(page.button('mtHoursRows').innerHTML, /<td>0\.00<\/td>/);
+});
+
 test('incomplete attendance is visible and blocks clocking instead of creating duplicates', async () => {
   const page = createPage('intern', {
     attendance: [{
@@ -429,7 +454,8 @@ test('production frontend mounts the persistent attendance and OJT module for it
   assert.ok(page.button('mtHoursRows'), page.host.innerHTML);
   assert.match(page.button('mtHoursRows').innerHTML, /83\.25/);
   assert.match(productionIndexSource, /src="\.\.\/mt-time-footprints\.js\?v=6"/);
-  assert.match(frontendSource, /state\.page === "ojt" && \["intern","oic"\]\.includes\(state\.role\)/);
+  assert.match(frontendSource, /productionOicOjtPage = productionMode && state\.page === "ojt" && state\.role === "oic"/);
+  assert.match(frontendSource, /window\.MTOICOjtInformation\.mount\(ojtHost\)/);
   assert.match(frontendSource, /window\.MTTimeFootprints\.mount\(timeHost, state\.page === "ojt" \? "hours" : "time"\)/);
 
   const ojt = [{ id: 'ojt-1', profile_id: 'user-1', status: 'Active', required_hours: 200, rendering_hours: 75.5 }];
@@ -526,7 +552,7 @@ test('empty masterlist and missing required hours do not fabricate progress', as
   const empty = createPage('management');
   await empty.open();
   empty.section('hours');
-  assert.match(empty.button('mtHoursRows').innerHTML, /No records/);
+  assert.match(empty.button('mtHoursRows').innerHTML, /No linked OJT masterlist records/);
   const missing = createPage('management', { ojt: [{ id: 'x', profile_id: 'user-1', name: 'Intern', status: 'Active', required_hours: null, rendering_hours: 12 }] });
   await missing.open();
   missing.section('hours');
@@ -546,7 +572,7 @@ test('rendered hours filters combine name and eligible status without logging na
   page.section('hours');
   assert.match(page.button('mtHoursRows').innerHTML, /Alex Active/);
   assert.match(page.button('mtHoursRows').innerHTML, /Alex Complete/);
-  assert.doesNotMatch(page.button('mtHoursRows').innerHTML, /Alex Pending/);
+  assert.match(page.button('mtHoursRows').innerHTML, /Alex Pending/);
   page.button('mtHoursSearch').value = 'alex';
   page.button('mtHoursStatus').value = 'Active';
   page.button('mtHoursStatus').onchange();

@@ -3200,11 +3200,25 @@
       onboarding:hrInternOnboarding
     };
     const renderer = renderers[state.page] || dashboard;
+    const productionOicOjtPage = productionMode && state.page === "ojt" && state.role === "oic";
     const productionTimePage = productionMode &&
       (state.page === "time" || state.page === "attendance" ||
-        (state.page === "ojt" && ["intern","oic"].includes(state.role)));
+        (state.page === "ojt" && state.role === "intern"));
     if (productionMode && window.MTTimeFootprints && typeof window.MTTimeFootprints.unmount === "function" && !productionTimePage) {
       window.MTTimeFootprints.unmount();
+    }
+    if (productionMode && window.MTOICOjtInformation && typeof window.MTOICOjtInformation.unmount === "function" && !productionOicOjtPage) {
+      window.MTOICOjtInformation.unmount();
+    }
+    if (productionOicOjtPage) {
+      $("page-root").innerHTML = '<div id="production-oic-ojt-information"></div>';
+      const ojtHost = $("production-oic-ojt-information");
+      if (window.MTOICOjtInformation && typeof window.MTOICOjtInformation.mount === "function" &&
+          window.MTOICOjtInformation.mount(ojtHost)) {
+        return;
+      }
+      ojtHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">OIC OJT Information is unavailable. Refresh the application or contact an administrator.</p></div>';
+      return;
     }
     if (productionTimePage) {
       $("page-root").innerHTML = '<div id="production-time-footprints"></div>';

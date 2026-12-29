@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 var section='time';
-var live={attendance:[],ojt:[],profileNames:{},profileNamesError:'',attendanceStatus:'idle',ojtStatus:'idle',attendanceError:'',ojtError:'',feedback:'',pending:false};
+var live={attendance:[],ojt:[],assignedProfiles:[],profileNames:{},profileNamesError:'',attendanceStatus:'idle',ojtStatus:'idle',attendanceError:'',ojtError:'',feedback:'',pending:false};
 var loadSequence=0, sessionKey='', sessionVersion=0;
 var profileNameSequence=0,profileNameRequests={};
 var reports={rows:[],status:'idle',error:'',feedback:'',pending:false};
@@ -51,9 +51,9 @@ function loadAssignedProfiles(userId){
  if(!window.MTOICAssignedPersonnel||typeof window.MTOICAssignedPersonnel.load!=='function')return Promise.reject(new Error('Assigned personnel are unavailable.'));
  return Promise.resolve().then(function(){return window.MTOICAssignedPersonnel.load(userId);}).then(function(profiles){
   if(!Array.isArray(profiles))throw new Error('Assigned personnel returned an invalid response.');
-  return Array.from(new Set(profiles.filter(function(profile){
+  return profiles.filter(function(profile){
    return profile&&profile.id&&profile.status==='active'&&['intern','independent_contractor'].indexOf(profile.role)>=0;
-  }).map(function(profile){return profile.id;})));
+  });
  });
 }
 function service(){
@@ -98,7 +98,7 @@ function refreshLive(requested){
  }
  var u=currentUser(),key=identity(u),sequence=++loadSequence;
  if(loadAttendance){live.attendance=[];live.attendanceError='';}
- if(loadOjt){live.ojt=[];live.ojtError='';}
+ if(loadOjt){live.ojt=[];live.ojtError='';live.assignedProfiles=[];}
  live.profileNames={};live.profileNamesError='';
  if(!u||!u.id||u.status!=='active'){
   if(loadAttendance){live.attendanceStatus='error';live.attendanceError='An active authenticated account is required.';}
@@ -115,7 +115,9 @@ function refreshLive(requested){
  if(!canManage()&&u.role!=='oic')attendanceOptions.filters=[{column:'user_id',value:u.id}];
  var attendance=Promise.resolve();
  if(loadAttendance&&u.role==='oic'){
-  attendance=assignedProfiles.then(function(ids){
+  attendance=assignedProfiles.then(function(profiles){
+   var ids=profiles.map(function(profile){return profile.id;});
+   if(current())live.assignedProfiles=profiles;
    if(!current()||!ids.length)return [];
    var options={columns:attendanceOptions.columns,order:attendanceOptions.order,filters:[{column:'user_id',operator:'in',value:ids}]};
    return readPages('attendance',options).then(function(rows){
@@ -138,7 +140,9 @@ function refreshLive(requested){
  if(u.role==='intern')ojtOptions.filters=[{column:'profile_id',value:u.id}];
  var ojt=Promise.resolve();
  if(loadOjt&&u.role==='oic'){
-  ojt=assignedProfiles.then(function(ids){
+  ojt=assignedProfiles.then(function(profiles){
+   var ids=profiles.map(function(profile){return profile.id;});
+   if(current())live.assignedProfiles=profiles;
    if(!current()||!ids.length)return [];
    ojtOptions.filters=[{column:'profile_id',operator:'in',value:ids}];
    return readPages('ojt_masterlist',ojtOptions).then(function(rows){
@@ -333,18 +337,26 @@ function renderLiveHours(h){
   h.innerHTML='<div class="mt-tf-empty" role="alert">OJT progress could not be loaded: '+esc(live.ojtError)+'</div><button id="mtHoursRefresh" class="mt-tf-btn mt-3">Retry</button>';
   document.getElementById('mtHoursRefresh').onclick=refreshLive;return;
  }
- h.innerHTML='<div class="mt-tf-toolbar mb-3"><div><h2 class="font-bold text-sm">OJT progress</h2><p class="text-xs text-slate-500">Hours are read from the linked OJT masterlist.</p></div><button id="mtHoursRefresh" class="mt-tf-btn" '+(live.pending?'disabled':'')+'>Refresh</button></div>'+
- '<div class="mt-tf-controls mb-3"><input id="mtHoursSearch" class="mt-tf-input" placeholder="Search intern name" aria-label="Search intern name"><select id="mtHoursStatus" class="mt-tf-select" aria-label="Filter by status"><option value="">All statuses</option><option value="Active">Active</option><option value="Completed">Completed</option></select></div><div id="mtHoursRows"></div>';
+ var statuses=Array.from(new Set(live.ojt.map(function(record){return String(record.status||'').trim();}).filter(Boolean))).sort();
+ var statusOptions='<option value="">All statuses</option>'+statuses.map(function(status){return '<option value="'+esc(status)+'">'+esc(status)+'</option>';}).join('');
+ h.innerHTML='<div class="mt-tf-toolbar mb-3"><div><h2 class="font-bold text-sm">OJT progress</h2><p class="text-xs text-slate-500">Hours are read from linked OJT masterlist records. Assigned personnel without a linked record are listed separately.</p></div><button id="mtHoursRefresh" class="mt-tf-btn" '+(live.pending?'disabled':'')+'>Refresh</button></div>'+
+ (role()==='oic'?'<h3 class="font-bold text-xs mb-2">Assigned Personnel</h3>'+table(['Personnel','Role','Position','OJT association'],live.assignedProfiles.map(function(profile){
+  var linked=live.ojt.some(function(record){return record.profile_id===profile.id;});
+  return '<tr><td>'+esc(profile.full_name||'Name unavailable')+'</td><td>'+esc(profile.role==='intern'?'Intern':'Independent Contractor')+'</td><td>'+esc(profile.position||'Position unavailable')+'</td><td>'+ (linked?'Linked OJT record available':'No linked OJT record')+'</td></tr>';
+ })):'')+
+ '<div class="mt-tf-controls mb-3"><input id="mtHoursSearch" class="mt-tf-input" placeholder="Search intern name" aria-label="Search intern name"><select id="mtHoursStatus" class="mt-tf-select" aria-label="Filter by status">'+statusOptions+'</select></div><div id="mtHoursRows"></div>';
  document.getElementById('mtHoursRefresh').onclick=refreshLive;
  function draw(){
   var query=document.getElementById('mtHoursSearch').value.trim().toLowerCase(),status=document.getElementById('mtHoursStatus').value;
-  var rows=live.ojt.filter(function(r){return ['Active','Completed'].indexOf(r.status)>=0&&(!status||r.status===status)&&(!query||String(liveOjtName(r)).toLowerCase().indexOf(query)>=0);}).map(function(r){
+  var rows=live.ojt.filter(function(r){return (!status||r.status===status)&&(!query||String(liveOjtName(r)).toLowerCase().indexOf(query)>=0);}).map(function(r){
    var rendered=Number(r.rendering_hours),required=r.required_hours==null?null:Number(r.required_hours);
    if(r.rendering_hours==null||r.rendering_hours===''||!Number.isFinite(rendered)||rendered<0||(required!==null&&(r.required_hours===''||!Number.isFinite(required)||required<0)))return '<tr><td>'+esc(liveOjtName(r))+'</td><td colspan="5">Invalid hours data</td></tr>';
    var progress=required>0?Math.min(rendered/required*100,100):null;
-   return '<tr><td>'+esc(liveOjtName(r))+'</td><td>'+esc(r.status)+'</td><td>'+rendered.toFixed(2)+'</td><td>'+(required===null?'Unavailable':required.toFixed(2))+'</td><td>'+(required===null?'Unavailable':Math.max(required-rendered,0).toFixed(2))+'</td><td>'+(progress===null?'Unavailable':'<div class="mt-tf-progress"><div style="width:'+progress+'%"></div></div>'+progress.toFixed(1)+'%')+'</td></tr>';
+   return '<tr><td>'+esc(liveOjtName(r))+'</td><td>'+esc(r.status||'Status unavailable')+'</td><td>'+rendered.toFixed(2)+'</td><td>'+(required===null?'Unavailable':required.toFixed(2))+'</td><td>'+(required===null?'Unavailable':Math.max(required-rendered,0).toFixed(2))+'</td><td>'+(progress===null?'Unavailable':'<div class="mt-tf-progress"><div style="width:'+progress+'%"></div></div>'+progress.toFixed(1)+'%')+'</td></tr>';
   });
-  document.getElementById('mtHoursRows').innerHTML=profileNameNotice()+table(['Intern','Status','Rendered','Required','Remaining','Progress'],rows);
+  var empty=live.ojt.length?'No records match the current filters.':'No linked OJT masterlist records are available.';
+  document.getElementById('mtHoursRows').innerHTML=profileNameNotice()+
+   (rows.length?table(['Intern','Status','Rendered','Required','Remaining','Progress'],rows):'<div class="mt-tf-empty" role="status">'+empty+'</div>');
  }
  ['mtHoursSearch','mtHoursStatus'].forEach(function(id){var el=document.getElementById(id);el.oninput=draw;el.onchange=draw;});draw();
 }
@@ -628,7 +640,7 @@ function boot(){
     var key=identity(auth&&auth.user);
     if(key!==sessionKey){
      sessionKey=key;sessionVersion++;loadSequence++;reportLoadSequence++;footprintLoadSequence++;activeKey='';
-     live.attendance=[];live.ojt=[];live.attendanceStatus='idle';live.ojtStatus='idle';live.feedback='';live.pending=false;
+     live.attendance=[];live.ojt=[];live.assignedProfiles=[];live.attendanceStatus='idle';live.ojtStatus='idle';live.feedback='';live.pending=false;
      reports.rows=[];reports.status='idle';reports.error='';reports.feedback='';reports.pending=false;
      footprints.rows=[];footprints.names={};footprints.status='idle';footprints.error='';
     }
@@ -660,7 +672,7 @@ function boot(){
    var key=identity(auth&&auth.user);
    if(key!==sessionKey){
     sessionKey=key;sessionVersion++;loadSequence++;reportLoadSequence++;footprintLoadSequence++;activeKey='';
-    live.attendance=[];live.ojt=[];live.attendanceStatus='idle';live.ojtStatus='idle';live.feedback='';live.pending=false;
+    live.attendance=[];live.ojt=[];live.assignedProfiles=[];live.attendanceStatus='idle';live.ojtStatus='idle';live.feedback='';live.pending=false;
     reports.rows=[];reports.status='idle';reports.error='';reports.feedback='';reports.pending=false;
     footprints.rows=[];footprints.status='idle';footprints.error='';
     if(section==='footprints'&&(!(auth&&auth.user)||(!canViewFootprints()&&!canViewOwnFootprints())))section='time';
