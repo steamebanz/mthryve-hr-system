@@ -243,6 +243,7 @@
     ];
     const management = [
       ["hr","HR & Admin","♙"],
+      ["account-management","Account Management","♙"],
       ["ojt","OJT Information","⌁"],
       ["manpower","Current Manpower & ATS","▦"],
       ["documents","Contracts & Certificates","▣"],
@@ -302,6 +303,10 @@
       '<span class="nav-icon">' + item[2] + '</span><span>' + item[1] + '</span></button>'
     ).join("");
     document.querySelectorAll("[data-page]").forEach((button) => button.onclick = () => {
+      if (button.dataset.page === "account-management") {
+        window.location.href = "../index.html#/hr-admin";
+        return;
+      }
       state.page = button.dataset.page;
       $("sidebar").classList.remove("open");
       render();
