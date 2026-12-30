@@ -30,6 +30,14 @@ function setup(role = 'hr_admin', options = {}) {
         const saved = { id: 'persisted-applicant-1', ...record };
         rows.push(saved);
         return { data: saved, error: null };
+      },
+      async update(table, values, query) {
+        calls.push({ type: 'update', table, values, query });
+        if (options.failUpdate) throw new Error('Update denied');
+        const row = rows.find(item => String(item.id) === String(query.filters[0].value));
+        if (!row) return { data: null, error: null };
+        Object.assign(row, values);
+        return { data: { id: row.id, ...row }, error: null };
       }
     }
   };
@@ -46,14 +54,15 @@ test('production applicant creation writes only supported fields and reload retr
   });
 
   assert.equal(created.id, 'persisted-applicant-1');
-  assert.equal(writer.calls[0].table, 'applicants');
-  assert.deepEqual(JSON.parse(JSON.stringify(writer.calls[0].record)), {
+  const insertCall = writer.calls.find(call => call.type === 'insert');
+  assert.equal(insertCall.table, 'applicants');
+  assert.deepEqual(JSON.parse(JSON.stringify(insertCall.record)), {
     full_name: 'Jordan Lee',
     email: 'jordan@example.test',
     phone: '555-0123',
     details: { position: 'Analyst', department: 'Operations' }
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(writer.calls[0].query)), {
+  assert.deepEqual(JSON.parse(JSON.stringify(insertCall.query)), {
     returning: 'id,full_name,email,phone,details',
     single: true
   });
@@ -161,6 +170,47 @@ test('creation and retrieval failures are surfaced and never become success-shap
   assert.equal(reloadFailure.rows.length, 1);
 });
 
+test('duplicate applicant emails are rejected before creating a second persistent record', async () => {
+  const existing = { id: 'existing-1', full_name: 'Existing Applicant', email: 'person@example.test' };
+  const harness = setup('hr_admin', { rows: [existing] });
+  await assert.rejects(() => harness.api.create({
+    name: 'Another Person', email: ' PERSON@example.test ', position: 'Analyst', department: 'Operations'
+  }), error => error.code === 'DUPLICATE_APPLICANT');
+  assert.equal(harness.rows.length, 1);
+  assert.equal(harness.calls.some(call => call.type === 'insert'), false);
+
+  const updateHarness = setup('management', { rows: [
+    { ...existing },
+    { id: 'existing-2', full_name: 'Other Applicant', email: 'other@example.test' }
+  ] });
+  await assert.rejects(() => updateHarness.api.update('existing-2', {
+    name: 'Other Applicant', email: ' PERSON@example.test ', phone: ''
+  }), error => error.code === 'DUPLICATE_APPLICANT');
+  assert.equal(updateHarness.rows[1].email, 'other@example.test');
+});
+
+test('applicant editing updates the stable record ID and survives fresh retrieval', async () => {
+  const store = [{
+    id: 'candidate-1', full_name: 'Old Name', email: 'old@example.test', phone: '111',
+    details: { position: 'Analyst', department: 'Operations' }
+  }];
+  const writer = setup('management', { rows: store });
+  const saved = await writer.api.update('candidate-1', {
+    name: 'Updated Name', email: 'new@example.test', phone: '222'
+  });
+  assert.equal(saved.id, 'candidate-1');
+  const updateCall = writer.calls.find(call => call.type === 'update');
+  assert.equal(updateCall.table, 'applicants');
+  assert.deepEqual(JSON.parse(JSON.stringify(updateCall.query.filters)), [{ column: 'id', value: 'candidate-1' }]);
+
+  const afterReload = setup('management', { rows: store });
+  const applicants = await afterReload.api.load();
+  assert.equal(applicants[0].id, 'candidate-1');
+  assert.equal(applicants[0].name, 'Updated Name');
+  assert.equal(applicants[0].email, 'new@example.test');
+  assert.equal(applicants[0].phone, '222');
+});
+
 test('only active Management and HR Admin can read or create persistent applicants', async () => {
   for (const [role, status] of [
     ['management', 'active'], ['hr_admin', 'active'], ['hr_intern', 'active'],
@@ -177,6 +227,9 @@ test('only active Management and HR Admin can read or create persistent applican
       await assert.rejects(async () => harness.api.load(), /active Management or HR Admin/);
       await assert.rejects(async () => harness.api.create({
         name: 'Jordan Lee', position: 'Analyst', department: 'Operations'
+      }), /active Management or HR Admin/);
+      await assert.rejects(async () => harness.api.update('candidate-1', {
+        name: 'Jordan Lee'
       }), /active Management or HR Admin/);
       assert.equal(harness.calls.length, 0, role);
     }

@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'manpower-ats.js'), 'utf8');
+const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend only', 'app.js'), 'utf8');
+const entrySource = fs.readFileSync(path.join(__dirname, '..', 'frontend-only', 'index.html'), 'utf8');
 
 function harness(role = 'management', now) {
   const user = { id: 'user-1', role, status: 'active' };
@@ -18,7 +20,7 @@ function harness(role = 'management', now) {
     ats_applications: [],
     ats_application_history: [],
     applicants: [{ id: 'applicant-1', full_name: 'Applicant One', email: 'person@example.invalid', phone: '12345' }],
-    manpower_records: [{ id: 'req-1', position: 'Developer', department_id: 'dept-1', headcount: 1, approval_status: 'approved' }],
+    manpower_records: [{ id: 'req-1', position: 'Developer', department_id: 'dept-1', headcount: 1, status: 'open', approval_status: 'approved' }],
     departments: [{ id: 'dept-1', name: 'Engineering', active: true }],
     personnel: [],
     profiles: [{ id: 'user-1', full_name: 'HR Reviewer', email: 'hr@example.invalid' }],
@@ -81,12 +83,12 @@ function harness(role = 'management', now) {
     insert() { throw new Error('Unexpected direct insert'); },
     update(table, values, options) {
       calls.push({ kind: 'update', table, values, options });
-      if (table !== 'personnel') throw new Error('Unexpected direct update');
-      if (failure === 'update:personnel') return Promise.reject(new Error(failureMessage || 'Synthetic update failure'));
-      const row = rows.personnel.find(item => options.filters.every(filter => item[filter.column] === filter.value));
+      if (!['personnel', 'applicants', 'ats_applications'].includes(table)) throw new Error('Unexpected direct update');
+      if (failure === 'update:' + table) return Promise.reject(new Error(failureMessage || 'Synthetic update failure'));
+      const row = rows[table].find(item => options.filters.every(filter => item[filter.column] === filter.value));
       if (!row) return Promise.resolve({ data: null });
       Object.assign(row, values);
-      return Promise.resolve({ data: { id: row.id, status: row.status } });
+      return Promise.resolve({ data: options.single || options.maybeSingle ? { id: row.id, ...row } : [{ id: row.id, ...row }] });
     },
     delete() { throw new Error('Unexpected direct delete'); }
   };
@@ -119,6 +121,14 @@ function harness(role = 'management', now) {
   };
   const window = {
     MTAuth: auth, MTDataService: service, addEventListener() {},
+    MTProductionApplicants: {
+      update(id, values) {
+        return service.update('applicants', {
+          full_name: values.name, email: values.email || null, phone: values.phone || null
+        }, { filters: [{ column: 'id', value: id }], returning: 'id,full_name,email,phone', single: true })
+          .then(result => result.data);
+      }
+    },
     confirm(message) { confirmations.push(message); return true; },
     MTProfileRecords: {
       renderDetails(mount, id) { profileCalls.push({ type: 'details', mount, id }); },
@@ -213,6 +223,58 @@ test('create, transition, note and history use RPCs and refresh without table wr
   assert.equal(operations[1].args.p_new_stage, 'offer');
   assert.equal(operations[2].args.p_application_id, 'application-1');
   assert.ok(h.calls.filter(call => call.table === 'ats_application_history').length >= 3);
+});
+
+test('production ATS can edit applicant details and persist a stable requisition relationship', async () => {
+  const h = harness('hr_admin');
+  h.rows.ats_applications.push({
+    id: 'application-1', applicant_id: 'applicant-1', requisition_id: 'req-1',
+    stage: 'interview', created_at: '2026-01-01', updated_at: '2026-01-02'
+  });
+  h.rows.manpower_records.push({
+    id: 'req-2', position: 'Analyst', department_id: 'dept-1', headcount: 1,
+    status: 'open', approval_status: 'approved'
+  });
+  await h.api.load();
+  h.api.open('prod-ats-detail', 'application-1');
+  await h.api.history('application-1');
+  assert.match(h.page.innerHTML, /Applicant name/);
+  assert.match(h.page.innerHTML, /Update requisition/);
+
+  await submit(h.api, form('ats-applicant-update', {
+    full_name: 'Applicant Updated', email: 'updated@example.invalid', phone: '67890'
+  }, 'applicant-1'));
+  assert.equal(h.rows.applicants[0].full_name, 'Applicant Updated');
+  assert.equal(h.api.getState().applicants[0].id, 'applicant-1');
+  assert.equal(h.api.getState().applicants[0].email, 'updated@example.invalid');
+
+  await submit(h.api, form('ats-requisition', { requisition_id: 'req-2' }, 'application-1'));
+  assert.equal(h.rows.ats_applications[0].requisition_id, 'req-2');
+  assert.equal(h.api.getState().applications[0].id, 'application-1');
+  assert.equal(h.api.getState().applications[0].requisition_id, 'req-2');
+  assert.ok(h.calls.some(call => call.kind === 'update' && call.table === 'ats_applications'));
+});
+
+test('ATS assignment rejects duplicate active applications and capacity overflow', async () => {
+  const h = harness();
+  h.rows.ats_applications.push({ id: 'application-1', applicant_id: 'applicant-1', requisition_id: 'req-1', stage: 'screening' });
+  await h.api.load();
+  h.api.open('prod-ats-create', '');
+  await submit(h.api, form('ats-create', {
+    applicant_name: 'Applicant One · person@example.invalid', requisition_id: 'req-1'
+  }));
+  assert.equal(h.calls.filter(call => call.name === 'ats_create_application').length, 0);
+  assert.match(h.notices.manpowerAtsNotice.textContent, /already has an active application/);
+
+  h.rows.ats_applications.push({ id: 'application-2', applicant_id: 'another-applicant', requisition_id: 'req-1', stage: 'hired' });
+  h.rows.applicants.push({ id: 'applicant-2', full_name: 'Applicant Two', email: 'two@example.invalid' });
+  await h.api.load();
+  h.api.open('prod-ats-create', '');
+  await submit(h.api, form('ats-create', {
+    applicant_name: 'Applicant Two · two@example.invalid', requisition_id: 'req-1'
+  }));
+  assert.equal(h.calls.filter(call => call.name === 'ats_create_application').length, 0);
+  assert.match(h.notices.manpowerAtsNotice.textContent, /Choose an available applicant and requisition/);
 });
 
 test('terminal stages cannot transition; rejected applications permit a new application', async () => {
@@ -527,6 +589,25 @@ test('assignment management is restricted to active Management and HR roles', as
       assert.equal(h.calls.some(call => call.kind === 'rpc'), false, role);
     }
   }
+});
+
+test('production frontend mounts live manpower ATS and loads its scripts after shared auth/data services', async () => {
+  const h = harness('management');
+  const target = {
+    innerHTML: '',
+    appendChild(node) { node.parentNode = this; this.child = node; },
+    removeChild(node) { node.parentNode = null; this.child = null; }
+  };
+  assert.equal(h.window.MTManpowerATS.mount(target), true);
+  assert.equal(target.child, h.page);
+  assert.doesNotMatch(h.page.className, /hidden/);
+  await h.api.loadPersonnel();
+  assert.match(h.page.innerHTML, /Current Manpower &amp; ATS/);
+  assert.match(appSource, /productionManpowerPage = productionMode && state\.page === "manpower"/);
+  assert.match(appSource, /window\.MTManpowerATS\.mount\(manpowerHost\)/);
+  assert.match(entrySource, /mt-data-service\.js[\s\S]*manpower-ats\.js[\s\S]*frontend only\/app\.js/);
+  h.window.MTManpowerATS.unmount(target);
+  assert.equal(target.child, null);
 });
 
 function clickPersonnelDetail(h, id) {

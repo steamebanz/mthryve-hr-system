@@ -22,11 +22,19 @@ test('General Intern demo navigation allows only its approved personal pages', (
   assert.deepEqual(Array.from(helpers.allowedPages('intern')), [
     'dashboard', 'profile', 'ojt', 'time', 'documents', 'requests', 'history', 'announcements'
   ]);
-  for (const page of ['hr', 'manpower', 'reports', 'finance', 'schedule', 'assignedpersonnel']) {
+  for (const page of ['hr', 'manpower', 'reports', 'finance', 'schedule', 'assignedpersonnel', 'ojt-applications']) {
     assert.equal(helpers.isPageAllowed('intern', page), false, page);
   }
   assert.equal(helpers.isPageAllowed('intern', 'dashboard'), true);
   assert.match(demoAppSource, /if \(role === "intern"\) items = \[/);
+  const internNav = demoAppSource.slice(
+    demoAppSource.indexOf('if (role === "intern") items = ['),
+    demoAppSource.indexOf('items = items.filter', demoAppSource.indexOf('if (role === "intern") items = ['))
+  );
+  assert.match(internNav, /My OJT Progress/);
+  assert.match(internNav, /\["history","History"/);
+  assert.doesNotMatch(internNav, /ojt-applications|My OJT Application/);
+  assert.match(demoAppSource, /state\.role === "intern" && !window\.MTInternHelpers\.isPageAllowed\("intern", state\.page\)/);
 });
 
 test('General Intern profile validation rejects incomplete and invalid values', () => {

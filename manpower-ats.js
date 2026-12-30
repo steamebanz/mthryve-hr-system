@@ -677,7 +677,7 @@
     return Promise.all([
       productionRows('ats_applications', { columns: 'id,applicant_id,requisition_id,stage,created_at,updated_at', order: [{ column: 'created_at', ascending: false }, { column: 'id' }] }),
       productionRows('applicants', { columns: 'id,full_name,email,phone', order: [{ column: 'full_name' }, { column: 'id' }] }),
-      productionRows('manpower_records', { columns: 'id,position,department_id,headcount,approval_status', order: [{ column: 'position' }, { column: 'id' }] }),
+      productionRows('manpower_records', { columns: 'id,position,department_id,headcount,status,approval_status', order: [{ column: 'position' }, { column: 'id' }] }),
       productionRows('departments', { columns: 'id,name', order: [{ column: 'name' }, { column: 'id' }] })
     ]).then(function (results) {
       if (!liveAtsCurrent(sequence, user.id)) return false;
@@ -761,7 +761,11 @@
 
   function liveAtsCreateForm() {
     var applicants = liveApplicantChoices();
-    var requisitions = liveAts.requisitions.map(function (item) {
+    var requisitions = liveAts.requisitions.filter(function (item) {
+      return String(item.status || '').toLowerCase() === 'open' &&
+        String(item.approval_status || '').toLowerCase() === 'approved' &&
+        hasAvailableHeadcount(item.id);
+    }).map(function (item) {
       return { value: item.id, label: item.position + ' · ' + item.id + ' · ' + item.approval_status };
     });
     return modalFrame('Add ATS application',
@@ -795,6 +799,19 @@
       field('Move to stage', 'stage', row.stage, { select: atsStages, required: true }) +
       field('Transition note', 'note', '', { multiline: true, fixed: true }) +
       '<div><button type="submit" class="' + primaryClass + '">Update stage</button></div></form>';
+    var requisitionForm = atsTerminal.indexOf(row.stage) >= 0 ? '' :
+      '<form data-prod-form="ats-requisition" data-id="' + esc(row.id) + '" class="mt-4 grid gap-3">' +
+      field('Requisition', 'requisition_id', row.requisitionId, {
+        select: assignableRequisitions(row),
+        emptyLabel: 'Unassigned'
+      }) + '<div><button type="submit" class="' + secondaryClass + '">Update requisition</button></div></form>';
+    var applicant = liveAts.applicants.find(function (item) { return item.id === row.applicantId; });
+    var applicantForm = applicant && canEditApplicant() ?
+      '<form data-prod-form="ats-applicant-update" data-id="' + esc(applicant.id) + '" class="mt-4 grid gap-3">' +
+      field('Applicant name', 'full_name', applicant.full_name, { required: true }) +
+      field('Email', 'email', applicant.email || '', { type: 'email' }) +
+      field('Phone', 'phone', applicant.phone || '') +
+      '<div><button type="submit" class="' + secondaryClass + '">Save applicant details</button></div></form>' : '';
     var conversion = '';
     if (row.stage === 'hired') {
       if (production.status !== 'ready') {
@@ -810,8 +827,37 @@
       displayDetails([['Applicant', row.name], ['Email', row.email], ['Position', row.position], ['Department', row.department],
         ['Application ID', row.id], ['Current stage', atsStageLabel(row.stage)], ['Created', row.createdAt]]) +
       conversion +
+      applicantForm +
       (historyPending ? '' : stageForm) +
+      (historyPending ? '' : requisitionForm) +
       '<h3 class="mb-2 mt-6 text-xs font-extrabold uppercase tracking-wide text-slate-600">Application history</h3>' + events);
+  }
+
+  function canEditApplicant() {
+    var user = productionUser();
+    return !!user && ['management', 'hr_admin'].indexOf(user.role) !== -1;
+  }
+
+  function assignableRequisitions(row) {
+    return liveAts.requisitions.filter(function (record) {
+      if (record.id === row.requisitionId) return true;
+      if (String(record.status || '').toLowerCase() !== 'open' ||
+          String(record.approval_status || '').toLowerCase() !== 'approved') return false;
+      return hasAvailableHeadcount(record.id, row.id);
+    }).map(function (record) {
+      return { value: record.id, label: record.position + ' · ' + record.id };
+    });
+  }
+
+  function hasAvailableHeadcount(requisitionId, excludeApplicationId) {
+    var requisition = liveAts.requisitions.find(function (item) { return item.id === requisitionId; });
+    var headcount = requisition && Number(requisition.headcount);
+    if (!Number.isSafeInteger(headcount) || headcount < 1) return false;
+    var hired = liveAts.applications.filter(function (application) {
+      return application.id !== excludeApplicationId && application.requisition_id === requisitionId &&
+        application.stage === 'hired';
+    }).length;
+    return hired < headcount;
   }
 
   function liveAtsView() {
@@ -852,11 +898,13 @@
         }).join('') : emptyRow(6, liveAts.applications.length ? 'No applications match these filters.' : 'No ATS applications found.')) +
         '</tbody></table></div>' + productionPager('ats', rows.length);
     }
+    var applicantAction = typeof window.MTFrontendCreateApplicant === 'function'
+      ? button('prod-applicant-add', 'Create applicant', '', false) : '';
     return card('<div class="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-sm font-extrabold text-slate-900">Applicant Tracking System</h2>' +
       '<p class="mt-1 text-xs text-slate-500">Only hired applications count against approved headcount.</p></div><div class="flex flex-wrap gap-2">' +
       button('prod-ats-refresh', 'Refresh') + button('prod-ats-table', 'Table view', '', atsView === 'table', ' aria-pressed="' + (atsView === 'table') + '"') +
       button('prod-ats-kanban', 'Kanban view', '', atsView === 'kanban', ' aria-pressed="' + (atsView === 'kanban') + '"') +
-      button('prod-ats-create', 'Add application', '', true) + '</div></div>' + toolbar + view);
+      applicantAction + button('prod-ats-create', 'Add application', '', true) + '</div></div>' + toolbar + view);
   }
 
   function productionPersonnel() {
@@ -1068,10 +1116,28 @@
   function productionHeading() {
     var sections = [['personnel', 'Current Manpower', 'fa-users'], ['requisitions', 'Requisitions', 'fa-briefcase'],
       ['ats', 'ATS', 'fa-user-group'], ['assignments', 'Assignments', 'fa-arrows-to-dot']];
+    var personnelCount = production.status === 'ready' ? production.personnel.length : '—';
+    var activePersonnelCount = production.status === 'ready' ? production.personnel.filter(function (item) {
+      return String(item.status || '').toLowerCase() === 'active';
+    }).length : '—';
+    var requisitionCount = production.status === 'ready' ? production.requisitions.filter(function (item) {
+      return String(item.status || '').toLowerCase() === 'open' &&
+        String(item.approval_status || '').toLowerCase() === 'approved';
+    }).length : '—';
+    var applicantCount = liveAts.status === 'ready' ? liveAts.applicants.length : '—';
+    var applicationCount = liveAts.status === 'ready' ? liveAts.applications.filter(function (item) {
+      return atsTerminal.indexOf(item.stage) === -1;
+    }).length : '—';
     return '<section class="rounded-2xl bg-gradient-to-r from-thryve-900 via-thryve-800 to-thryve-900 p-5 text-white shadow-lg">' +
       '<p class="text-[11px] font-bold uppercase tracking-[.15em] text-emerald-200">People operations</p>' +
       '<h1 class="mt-1 text-xl font-extrabold">Current Manpower &amp; ATS</h1>' +
-      '<p class="mt-1 text-xs text-white/75">Personnel and requisitions from the live database.</p></section>' +
+      '<p class="mt-1 text-xs text-white/75">Personnel and requisitions from the live database.</p>' +
+      '<div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">' +
+      [['Personnel', personnelCount], ['Active personnel', activePersonnelCount], ['Open requisitions', requisitionCount],
+        ['Applicants', applicantCount], ['Active applications', applicationCount]].map(function (item) {
+        return '<div class="rounded-lg bg-white/10 p-3"><strong class="block text-lg">' + esc(item[1]) +
+          '</strong><span class="text-[10px] text-white/75">' + esc(item[0]) + '</span></div>';
+      }).join('') + '</div></section>' +
       '<nav aria-label="Manpower sections" class="flex gap-2 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1.5">' +
       sections.map(function (item) {
         return '<button type="button" data-prod-section="' + item[0] + '"' + (activeSection === item[0] ? ' aria-current="page"' : '') +
@@ -1222,6 +1288,12 @@
       return;
     }
     var action = target.dataset.action;
+    if (action === 'prod-applicant-add') {
+      if (!canEditApplicant() || typeof window.MTFrontendCreateApplicant !== 'function') {
+        return notify('Applicant creation is limited to Management and HR Admin.', true);
+      }
+      return window.MTFrontendCreateApplicant();
+    }
     if (action === 'prod-refresh') return loadProduction();
     if (action === 'prod-ats-refresh') return loadLiveAts();
     if (action === 'close') return closeDialog();
@@ -1330,14 +1402,24 @@
       var selectedApplicant = liveApplicantChoices().find(function (item) {
         return item.label.toLowerCase() === String(data.applicant_name || '').trim().toLowerCase();
       });
-      if (!selectedApplicant ||
-          !liveAts.requisitions.some(function (item) { return item.id === data.requisition_id; })) {
+      var selectedRequisition = liveAts.requisitions.find(function (item) {
+        return item.id === data.requisition_id && String(item.status || '').toLowerCase() === 'open' &&
+          String(item.approval_status || '').toLowerCase() === 'approved' &&
+          hasAvailableHeadcount(item.id);
+      });
+      if (!selectedApplicant || !selectedRequisition) {
         return notify('Choose an available applicant and requisition.', true);
       }
+      var duplicate = liveAts.applications.some(function (item) {
+        return item.applicant_id === selectedApplicant.id && item.requisition_id === selectedRequisition.id &&
+          ['rejected', 'withdrawn'].indexOf(item.stage) === -1;
+      });
+      if (duplicate) return notify('This applicant already has an active application for that requisition.', true);
       return saveAtsMutation('ats_create_application', {
         p_applicant_id: selectedApplicant.id, p_requisition_id: data.requisition_id, p_note: data.note || null
       }, 'ATS application created.', '', submit);
     }
+    if (type === 'ats-applicant-update') return saveApplicantUpdate(form, data);
     var record = liveAts.applications.find(function (item) { return item.id === id; });
     if (!record) return notify('Application not found. Refresh and try again.', true);
     if (type === 'ats-transition') {
@@ -1345,13 +1427,118 @@
       if (!atsStages.some(function (item) { return item.value === data.stage; }) || data.stage === record.stage) {
         return notify('Choose a different valid stage.', true);
       }
+      if (data.stage === 'hired') {
+        var hiredRequisition = liveAts.requisitions.find(function (item) { return item.id === record.requisition_id; });
+        if (!hiredRequisition || String(hiredRequisition.status || '').toLowerCase() !== 'open' ||
+            String(hiredRequisition.approval_status || '').toLowerCase() !== 'approved' ||
+            !hasAvailableHeadcount(hiredRequisition.id, record.id)) {
+          return notify('A hired application must be assigned to an approved open requisition.', true);
+        }
+      }
       return saveAtsMutation('ats_transition_application', {
         p_application_id: id, p_new_stage: data.stage, p_note: data.note || null
       }, 'ATS stage updated.', id, submit);
     }
+    if (type === 'ats-requisition') return saveApplicationRequisition(form, data);
     if (type === 'ats-note') {
       if (!data.note) return notify('Enter a note.', true);
       return saveAtsMutation('ats_add_note', { p_application_id: id, p_note: data.note }, 'ATS note added.', id, submit);
+    }
+
+    function saveApplicantUpdate(form, data) {
+      var user = productionUser();
+      var id = form.dataset.id;
+      var applicant = liveAts.applicants.find(function (item) { return item.id === id; });
+      var fullName = String(data.full_name || '').trim();
+      var email = String(data.email || '').trim();
+      if (!user || !canEditApplicant() || !applicant || !fullName ||
+          (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        return notify('Enter a valid applicant name and email address.', true);
+      }
+      var submit = form.querySelector('button[type="submit"]');
+      var label = submit && submit.textContent;
+      var userId = user.id;
+      productionSaving = true;
+      if (submit) { submit.disabled = true; submit.textContent = 'Saving...'; }
+      return Promise.resolve().then(function () {
+        if (!window.MTProductionApplicants || typeof window.MTProductionApplicants.update !== 'function') {
+          throw new Error('The persistent applicant update service is unavailable.');
+        }
+        return window.MTProductionApplicants.update(id, {
+          name: fullName, email: email, phone: data.phone || ''
+        });
+      }).then(function (saved) {
+        var current = productionUser();
+        if (!current || current.id !== userId) return false;
+        if (!saved || String(saved.id) !== id) throw new Error('The applicant update was not confirmed.');
+        productionSaving = false;
+        return loadLiveAts().then(function (loaded) {
+          var refreshed = liveAts.applicants.find(function (item) { return item.id === id; });
+          if (!loaded || !refreshed || refreshed.full_name !== fullName ||
+              String(refreshed.email || '') !== email || String(refreshed.phone || '') !== String(data.phone || '')) {
+            return notify('Applicant details were saved, but fresh retrieval could not confirm them. Refresh before retrying.', true);
+          }
+          notify('Applicant details updated.');
+        });
+      }).catch(function (error) {
+        var current = productionUser();
+        if (!current || current.id !== userId) return;
+        productionSaving = false;
+        if (submit && form.isConnected) { submit.disabled = false; submit.textContent = label; }
+        console.error('[Manpower ATS] Applicant update could not be confirmed:', error);
+        notify(error && error.code === 'DUPLICATE_APPLICANT'
+          ? error.message
+          : 'Applicant details could not be saved. ' + (error && error.message || 'Please try again.'), true);
+      });
+    }
+
+    function saveApplicationRequisition(form, data) {
+      var user = productionUser();
+      var id = form.dataset.id;
+      var application = liveAts.applications.find(function (item) { return item.id === id; });
+      if (!user || !application || atsTerminal.indexOf(application.stage) >= 0) {
+        return notify('This application cannot be reassigned. Refresh and try again.', true);
+      }
+      var nextId = data.requisition_id || null;
+      var row = liveAtsRows().find(function (item) { return item.id === id; });
+      var choices = row ? assignableRequisitions(row) : [];
+      if (nextId && !choices.some(function (item) { return item.value === nextId; })) {
+        return notify('Choose an approved open requisition with available headcount.', true);
+      }
+      if (nextId === application.requisition_id) return notify('This application is already assigned to that requisition.', true);
+      var userId = user.id;
+      var filters = [{ column: 'id', value: id }];
+      if (application.updated_at) filters.push({ column: 'updated_at', value: application.updated_at });
+      productionSaving = true;
+      return Promise.resolve().then(function () {
+        if (!window.MTDataService || typeof window.MTDataService.update !== 'function') {
+          throw new Error('The centralized application update service is unavailable.');
+        }
+        return window.MTDataService.update('ats_applications', { requisition_id: nextId }, {
+          filters: filters, returning: 'id,requisition_id', single: true
+        });
+      }).then(function (result) {
+        var current = productionUser();
+        if (!current || current.id !== userId) return false;
+        if (!result || !result.data || result.data.id !== id ||
+            String(result.data.requisition_id || '') !== String(nextId || '')) {
+          throw new Error('The requisition assignment could not be confirmed. Refresh and retry.');
+        }
+        productionSaving = false;
+        return loadLiveAts().then(function (loaded) {
+          var refreshed = liveAts.applications.find(function (item) { return item.id === id; });
+          if (!loaded || !refreshed || String(refreshed.requisition_id || '') !== String(nextId || '')) {
+            return notify('The requisition assignment was saved, but fresh retrieval could not confirm it.', true);
+          }
+          notify('Requisition assignment updated.');
+        });
+      }).catch(function (error) {
+        var current = productionUser();
+        if (!current || current.id !== userId) return;
+        productionSaving = false;
+        console.error('[Manpower ATS] Requisition assignment could not be confirmed:', error);
+        notify('Requisition assignment could not be saved. ' + (error && error.message || 'Please refresh and try again.'), true);
+      });
     }
   }
 
@@ -1864,7 +2051,7 @@
     page = document.createElement('div');
     page.id = 'tab-manpowerats-content';
     page.className = 'tab-content space-y-6 hidden';
-    main.appendChild(page);
+    if (window.MT_FRONTEND_MODE !== 'production') main.appendChild(page);
     if (isDemoMode()) load();
     else activeSection = 'personnel';
     var previousSwitch = window.switchTab;
@@ -1924,6 +2111,53 @@
     });
     if (location.hash === ROUTE) render();
   }
+
+  function mount(target) {
+    if (!target || !page) return false;
+    if (!productionUser() || isDemoMode()) {
+      target.innerHTML = '<p class="text-rose-700" role="alert">An active authorized Management or HR account is required.</p>';
+      return true;
+    }
+    if (page.parentNode !== target) target.appendChild(page);
+    page.className = 'space-y-6';
+    render();
+    if (production.status !== 'ready' && production.status !== 'loading') loadProduction();
+    if (activeSection === 'ats' && liveAts.status !== 'ready' && liveAts.status !== 'loading') loadLiveAts();
+    return true;
+  }
+
+  function unmount(target) {
+    if (!page || (target && page.parentNode !== target)) return;
+    productionSequence++;
+    atsSequence++;
+    atsHistorySequence++;
+    productionSaving = false;
+    production = { status: 'idle', error: '', owner: '', personnel: [], profiles: [], departments: [], requisitions: [], assignments: [] };
+    liveAts = { status: 'idle', error: '', owner: '', applications: [], applicants: [], requisitions: [], departments: [],
+      history: { status: 'idle', id: '', rows: [], error: '' } };
+    dialog = null;
+    page.innerHTML = '';
+    page.className = 'tab-content space-y-6 hidden';
+    if (page.parentNode) page.parentNode.removeChild(page);
+  }
+
+  function refreshAts() {
+    if (!productionUser() || isDemoMode()) return Promise.resolve(false);
+    return loadLiveAts();
+  }
+
+  function hasApplicant(id) {
+    return liveAts.status === 'ready' && liveAts.applicants.some(function (item) {
+      return String(item.id) === String(id);
+    });
+  }
+
+  window.MTManpowerATS = Object.freeze({
+    mount: mount,
+    unmount: unmount,
+    refreshAts: refreshAts,
+    hasApplicant: hasApplicant
+  });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

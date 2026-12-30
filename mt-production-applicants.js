@@ -25,7 +25,8 @@
 
   function service() {
     var data = window.MTDataService;
-    if (!data || typeof data.select !== 'function' || typeof data.insert !== 'function') {
+    if (!data || typeof data.select !== 'function' || typeof data.insert !== 'function' ||
+        typeof data.update !== 'function') {
       throw new Error('The authenticated data service is unavailable.');
     }
     return data;
@@ -65,6 +66,40 @@
 
   function requireManager() {
     if (!authorizedUser()) throw new Error('An active Management or HR Admin account is required.');
+  }
+
+  function requireSameManager(userId) {
+    var user = authorizedUser();
+    if (!user || user.id !== userId) throw new Error('The active session changed during the applicant operation.');
+  }
+
+  function ensureUniqueEmail(email, exceptId) {
+    if (!email) return Promise.resolve();
+    var data = service();
+    var page = 0;
+    function checkPage() {
+      return data.select(TABLE, {
+        columns: 'id,email',
+        order: { column: 'id', ascending: true },
+        range: { from: page * PAGE_SIZE, to: (page + 1) * PAGE_SIZE - 1 }
+      }).then(function (result) {
+        if (!result || !Array.isArray(result.data)) throw new Error('Applicant duplicate check returned an invalid response.');
+        var duplicate = result.data.some(function (row) {
+          return row && String(row.id) !== String(exceptId || '') &&
+            String(row.email || '').trim().toLowerCase() === email.toLowerCase();
+        });
+        if (duplicate) {
+          var error = new Error('An applicant with this email address already exists.');
+          error.code = 'DUPLICATE_APPLICANT';
+          throw error;
+        }
+        if (result.data.length === PAGE_SIZE) {
+          page++;
+          return checkPage();
+        }
+      });
+    }
+    return checkPage();
   }
 
   function load() {
@@ -128,6 +163,7 @@
 
   function create(values) {
     requireManager();
+    var userId = authorizedUser().id;
     values = values || {};
     var fullName = String(values.name || '').trim();
     var email = String(values.email || '').trim();
@@ -138,18 +174,53 @@
         (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
       return Promise.reject(new Error('Enter an applicant name, position, department, and valid email address.'));
     }
-    return service().insert(TABLE, {
-      full_name: fullName,
-      email: email || null,
-      phone: phone || null,
-      details: { position: position, department: department }
-    }, { returning: COLUMNS, single: true }).then(function (result) {
+    return ensureUniqueEmail(email).then(function () {
+      requireSameManager(userId);
+      return service().insert(TABLE, {
+        full_name: fullName,
+        email: email || null,
+        phone: phone || null,
+        details: { position: position, department: department }
+      }, { returning: COLUMNS, single: true });
+    }).then(function (result) {
       if (!result || result.error || !result.data || result.data.id == null) {
         throw new Error('The applicant could not be confirmed as saved.');
       }
+      requireSameManager(userId);
       return mapApplicant(result.data);
     });
   }
 
-  window.MTProductionApplicants = { load: load, create: create };
+  function updateApplicant(id, values) {
+    requireManager();
+    var userId = authorizedUser().id;
+    values = values || {};
+    id = String(id || '').trim();
+    var fullName = String(values.name || '').trim();
+    var email = String(values.email || '').trim();
+    var phone = String(values.phone || '').trim();
+    if (!id || !fullName || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return Promise.reject(new Error('Enter an applicant name and valid email address.'));
+    }
+    return ensureUniqueEmail(email, id).then(function () {
+      requireSameManager(userId);
+      return service().update(TABLE, {
+        full_name: fullName,
+        email: email || null,
+        phone: phone || null
+      }, {
+        filters: [{ column: 'id', value: id }],
+        returning: COLUMNS,
+        single: true
+      });
+    }).then(function (result) {
+      if (!result || !result.data || String(result.data.id) !== id) {
+        throw new Error('The applicant update could not be confirmed.');
+      }
+      requireSameManager(userId);
+      return mapApplicant(result.data);
+    });
+  }
+
+  window.MTProductionApplicants = { load: load, create: create, update: updateApplicant };
 })(window);

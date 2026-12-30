@@ -2175,6 +2175,10 @@
     const finishIfConfirmed = async () => {
       const loaded = await loadProductionApplicants(true);
       if (!loaded || !productionApplicants.rows.some((row) => String(row.id) === savedApplicantId)) return false;
+      if (window.MTManpowerATS && typeof window.MTManpowerATS.refreshAts === "function") {
+        const refreshed = await window.MTManpowerATS.refreshAts();
+        if (!refreshed || !window.MTManpowerATS.hasApplicant(savedApplicantId)) return false;
+      }
       state.hrAdminManpowerSearch = "";
       closeModal();
       toast("Applicant added to the ATS.");
@@ -2226,12 +2230,15 @@
             showError("Your account is not permitted to create applicants. Contact Management if you need access.");
           } else if (error && (error.code === "AUTH_REQUIRED" || error.code === "AUTH_EXPIRED")) {
             showError("Your session expired before the applicant could be saved. Sign in again, then retry.");
+          } else if (error && error.code === "DUPLICATE_APPLICANT") {
+            showError(error.message);
           } else {
             showError(error && error.message && /Enter an applicant/i.test(error.message)
               ? error.message
               : "Could not save the applicant. Check the required information and your connection, then try again.");
           }
         }
+        return;
       }
       state.data.applicants.unshift({
         id:"APP-" + Date.now(), name, email, phone:String(form.get("phone") || "").trim(),
@@ -3185,7 +3192,7 @@
     if (state.role === "hr_intern" && !window.MTHRInternHelpers.allowedPages().includes(state.page)) {
       state.page = "dashboard";
     }
-    if (state.role === "intern" && reconcileInternOjtProgress()) saveDemo();
+    if (!productionMode && state.role === "intern" && reconcileInternOjtProgress()) saveDemo();
     $("active-role-label").textContent = roleNames[state.role];
     $("role-switcher").value = state.role;
     nav();
@@ -3200,6 +3207,12 @@
       onboarding:hrInternOnboarding
     };
     const renderer = renderers[state.page] || dashboard;
+    const productionManpowerPage = productionMode && state.page === "manpower" &&
+      ["management","hr_admin","hr_intern"].includes(state.role);
+    const productionOjtPage = productionMode && (
+      (["management","hr_admin","hr_intern"].includes(state.role) && state.page === "ojt") ||
+      (state.role === "hr_intern" && ["ojt-info","ojt-applications","ojt-masterlist","onboarding"].includes(state.page))
+    );
     const productionOicAssignedPage = productionMode && state.page === "assignedpersonnel" && state.role === "oic";
     const productionOicOjtPage = productionMode && state.page === "ojt" && state.role === "oic";
     const productionTimePage = productionMode &&
@@ -3210,6 +3223,12 @@
     }
     if (productionMode && window.MTOICOjtInformation && typeof window.MTOICOjtInformation.unmount === "function" && !productionOicOjtPage) {
       window.MTOICOjtInformation.unmount();
+    }
+    if (productionMode && window.MTOjtInformation && typeof window.MTOjtInformation.unmount === "function" && !productionOjtPage) {
+      window.MTOjtInformation.unmount();
+    }
+    if (productionMode && window.MTManpowerATS && typeof window.MTManpowerATS.unmount === "function" && !productionManpowerPage) {
+      window.MTManpowerATS.unmount();
     }
     if (productionMode && window.MTOICAssignedPersonnel && typeof window.MTOICAssignedPersonnel.unmount === "function" && !productionOicAssignedPage) {
       window.MTOICAssignedPersonnel.unmount();
@@ -3229,6 +3248,28 @@
       const ojtHost = $("production-oic-ojt-information");
       if (window.MTOICOjtInformation && typeof window.MTOICOjtInformation.mount === "function" &&
           window.MTOICOjtInformation.mount(ojtHost)) {
+        return;
+      }
+      if (productionManpowerPage) {
+        $("page-root").innerHTML = '<div id="production-manpower-ats"></div>';
+        const manpowerHost = $("production-manpower-ats");
+        if (window.MTManpowerATS && typeof window.MTManpowerATS.mount === "function" &&
+            window.MTManpowerATS.mount(manpowerHost)) {
+          return;
+        }
+        manpowerHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">Production manpower data is unavailable. Refresh the application or contact an administrator.</p></div>';
+        return;
+      }
+      if (productionOjtPage) {
+        $("page-root").innerHTML = '<div id="production-ojt-information"></div>';
+        const ojtHost = $("production-ojt-information");
+        const section = state.page === "ojt-masterlist" ? "masterlist" :
+          state.page === "onboarding" ? "onboarding" : "applications";
+        if (window.MTOjtInformation && typeof window.MTOjtInformation.mount === "function" &&
+            window.MTOjtInformation.mount(ojtHost, section)) {
+          return;
+        }
+        ojtHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">Production OJT records are unavailable. Refresh the application or contact an administrator.</p></div>';
         return;
       }
       ojtHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">OIC OJT Information is unavailable. Refresh the application or contact an administrator.</p></div>';
@@ -3377,6 +3418,13 @@
     state.profileName = profile.fullName || profile.full_name || profile.email || "";
     state.profileEmail = profile.email || "";
     state.profileContact = profile.contact || "";
+    window.MTFrontendCreateApplicant = ["management","hr_admin"].includes(normalized)
+      ? function() {
+        if (!productionApplicantManager()) return;
+        state.hrAdminManpowerTab = "ATS";
+        createHrAdminApplicant();
+      }
+      : null;
     $("sidebar").style.display = "";
     $("active-role-label").textContent = roleNames[state.role];
     document.querySelector(".eyebrow").textContent = "Authenticated workspace";
@@ -3387,6 +3435,9 @@
   window.MTFrontendDeactivate = function() {
     if (!productionMode) return;
     resetProductionApplicants();
+    window.MTFrontendCreateApplicant = null;
+    if (window.MTManpowerATS && typeof window.MTManpowerATS.unmount === "function") window.MTManpowerATS.unmount();
+    if (window.MTOjtInformation && typeof window.MTOjtInformation.unmount === "function") window.MTOjtInformation.unmount();
     state.role = "management";
     state.page = "dashboard";
     state.profileName = "";

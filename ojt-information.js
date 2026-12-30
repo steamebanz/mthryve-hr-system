@@ -89,6 +89,7 @@
     return records;
   };
   var records = [];
+  var productionHost = null;
   var departments = [];
   var productionMasterlistRecords = [];
   var onboardingRecords = [];
@@ -168,7 +169,7 @@
 
   function currentUserCanView() {
     var user = currentUser();
-    return !!user && ['management', 'hr_admin', 'hr_intern', 'intern'].indexOf(user.role) >= 0;
+    return !!user && ['management', 'hr_admin', 'hr_intern'].indexOf(user.role) >= 0;
   }
 
   function showToast(message, type) {
@@ -188,7 +189,25 @@
   }
 
   function host() {
-    return document.getElementById('tab-ojt-content');
+    return productionHost || document.getElementById('tab-ojt-content');
+  }
+
+  function bindContainer(container) {
+    if (!container || container.__mtOjtInformationBound) return;
+    container.__mtOjtInformationBound = true;
+    container.addEventListener('click', handleClick);
+    container.addEventListener('change', handleChange);
+    container.addEventListener('input', handleInput);
+    container.addEventListener('submit', handleSubmit);
+    container.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && modal) {
+        modal = null;
+        masterlistWorkflow = null;
+        currentModalRecordId = '';
+        modalKind = '';
+        render();
+      }
+    });
   }
 
   function currentUserCanManage() {
@@ -3229,13 +3248,7 @@
       };
     }
     var container = host();
-    container.addEventListener('click', handleClick);
-    container.addEventListener('change', handleChange);
-    container.addEventListener('input', handleInput);
-    container.addEventListener('submit', handleSubmit);
-    container.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && modal) { modal = null; masterlistWorkflow = null; currentModalRecordId = ''; modalKind = ''; render(); }
-    });
+    bindContainer(container);
     if (window.MTAuth && typeof window.MTAuth.onAuthStateChange === 'function') {
       window.MTAuth.onAuthStateChange(function (state) {
         var user = state && state.user;
@@ -3327,6 +3340,51 @@
     });
     if (location.hash === '#/ojt-information') render();
   }
+
+  function mount(target, section) {
+    if (!target) return false;
+    var user = currentUser();
+    if (!user || !currentUserCanView()) return false;
+    productionHost = target;
+    if (['applications', 'masterlist', 'onboarding'].indexOf(section) !== -1) activeSection = section;
+    bindContainer(target);
+    if (loadedUserId !== String(user.id) || loadedRole !== user.role || dataState.status === 'idle' || dataState.status === 'error') {
+      loadProductionData().then(function (loaded) {
+        if (loaded) loadProductionOnboardingData();
+      });
+    } else {
+      render();
+    }
+    return true;
+  }
+
+  function unmount(target) {
+    if (target && target !== productionHost) return;
+    if (productionHost) productionHost.innerHTML = '';
+    productionHost = null;
+    loadSequence++;
+    masterlistLoadSequence++;
+    onboardingLoadSequence++;
+    loadedUserId = '';
+    loadedRole = '';
+    records = [];
+    departments = [];
+    productionMasterlistRecords = [];
+    onboardingRecords = [];
+    onboardingTemplates = [];
+    onboardingTemplateItems = [];
+    masterlistWorkflow = null;
+    modal = null;
+    currentModalRecordId = '';
+    modalKind = '';
+    dataState = { status: 'idle', message: '' };
+    masterlistDataState = { status: 'idle', message: '' };
+    onboardingDataState = { status: 'idle', message: '' };
+    onboardingTemplatesState = { status: 'idle', message: '' };
+    activeOnboardingId = '';
+  }
+
+  window.MTOjtInformation = Object.freeze({ mount: mount, unmount: unmount, refresh: loadProductionData });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
   else initialize();

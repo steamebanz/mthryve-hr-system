@@ -5,8 +5,18 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'ojt-information.js'), 'utf8');
+const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend only', 'app.js'), 'utf8');
+const entrySource = fs.readFileSync(path.join(__dirname, '..', 'frontend-only', 'index.html'), 'utf8');
+const marker = "  if (document.readyState === 'loading')";
+const instrumentedSource = source.replace(marker, `  window.__ojtTest = {
+    load: loadProductionData,
+    submitApplication: submitProductionApplication,
+    submitForm: submitProductionForm,
+    setModalId: function (id) { currentModalRecordId = id; }
+  };
+${marker}`);
 
-function createPage({ ignoreApplicationFilters = false, user = { id: 'intern-1', role: 'intern', status: 'active', fullName: 'Test Intern', email: 'intern@example.test' }, rows, provider = 'supabase' } = {}) {
+function createPage({ ignoreApplicationFilters = false, user = { id: 'intern-1', role: 'intern', status: 'active', fullName: 'Test Intern', email: 'intern@example.test' }, rows, provider = 'supabase', failMutation = '' } = {}) {
   rows = rows || {
     ojt_applications: [
       { id: 'app-mine', profile_id: 'intern-1', application_reference: 'APP-1', status: 'Active',
@@ -53,10 +63,48 @@ function createPage({ ignoreApplicationFilters = false, user = { id: 'intern-1',
             filter.operator === 'in' ? filter.value.includes(row[filter.column]) : row[filter.column] === filter.value));
         }
         return Promise.resolve({ data: result });
+      },
+      update(table, values, options) {
+        calls.push({ table, values, options, type: 'update' });
+        if (failMutation === 'update:' + table) return Promise.reject(new Error('Synthetic update failure'));
+        const selected = (rows[table] || []).filter(row =>
+          (options.filters || []).every(filter => row[filter.column] === filter.value));
+        selected.forEach(row => Object.assign(row, values));
+        return Promise.resolve({ data: selected.map(row => ({ id: row.id, ...row })) });
+      },
+      insert(table, values) {
+        calls.push({ table, values, type: 'insert' });
+        if (failMutation === 'insert:' + table) return Promise.reject(new Error('Synthetic insert failure'));
+        const inserted = values.map((value, index) => ({ id: 'history-' + (rows[table] || []).length + '-' + index, ...value }));
+        rows[table] = (rows[table] || []).concat(inserted);
+        return Promise.resolve({ data: inserted });
+      },
+      rpc(name, args) {
+        calls.push({ name, args, type: 'rpc' });
+        if (failMutation === 'rpc:' + name) return Promise.reject(new Error('Synthetic RPC failure'));
+        if (name === 'save_ojt_application') {
+          const created = {
+            id: 'app-created', application_reference: 'APP-CREATED',
+            applicant_id: 'applicant-created', profile_id: null,
+            department_id: args.payload.department_id, school: args.payload.school, course: args.payload.course,
+            year_level: args.payload.year_level, application_date: args.payload.date_applied,
+            expected_start_date: args.payload.expected_start_date, expected_end_date: args.payload.expected_end_date,
+            status: args.payload.status, required_hours: args.payload.required_hours,
+            school_requirements: args.payload.school_requirements, target_date: args.payload.target_date
+          };
+          rows.ojt_applications.push(created);
+          rows.applicants.push({
+            id: 'applicant-created', full_name: args.payload.full_name,
+            email: args.payload.email, phone: args.payload.phone_number,
+            details: { address: args.payload.current_address }
+          });
+          return Promise.resolve({ data: { id: created.id, application_reference: created.application_reference } });
+        }
+        return Promise.resolve({ data: null });
       }
     }
   };
-  vm.runInNewContext(source, {
+  vm.runInNewContext(instrumentedSource, {
     window, document, location: { hash: '#/ojt-information' },
     localStorage: { getItem() { return null; }, setItem() {} },
     console: { error() {} }, setTimeout, clearTimeout, Promise, Date, Number, Object, Array, String, Math
@@ -72,40 +120,107 @@ function createPage({ ignoreApplicationFilters = false, user = { id: 'intern-1',
       matches() { return false; }
     }
   });
-  return { calls, events, host, user, settle, selectSection };
+  return { calls, events, host, user, settle, selectSection, window };
 }
 
-test('Intern OJT progress is limited to the signed-in profile and excludes management sections', async () => {
+test('General Intern cannot mount or retrieve the HR OJT Applications module', async () => {
   const page = createPage();
   await page.settle();
-  const applicationQuery = page.calls.find(call => call.table === 'ojt_applications');
-  assert.deepEqual(JSON.parse(JSON.stringify(applicationQuery.options.filters)), [
-    { column: 'profile_id', value: 'intern-1' }
-  ]);
-  assert.equal(page.calls.some(call => ['ojt_masterlist', 'ojt_onboarding_records', 'ojt_onboarding_templates'].includes(call.table)), false);
-  assert.match(page.host.innerHTML, /My OJT Progress/);
-  assert.match(page.host.innerHTML, /My School/);
-  assert.match(page.host.innerHTML, /School endorsement/);
-  assert.doesNotMatch(page.host.innerHTML, /OJT Applications|OJT Masterlist|Onboarding/);
-  assert.doesNotMatch(page.host.innerHTML, /Other School|Other Course|APP-2/);
-
-  const fakeSection = { dataset: { section: 'onboarding' } };
-  page.events.click({
-    target: {
-      closest(selector) { return selector === '[data-section]' ? fakeSection : null; },
-      matches() { return false; }
-    }
-  });
+  const pageHost = { innerHTML: '', addEventListener() {} };
+  assert.equal(page.window.MTOjtInformation.mount(pageHost, 'applications'), false);
+  assert.equal(await page.window.__ojtTest.load(), false);
   await page.settle();
-  assert.equal(page.calls.some(call => ['ojt_masterlist', 'ojt_onboarding_records'].includes(call.table)), false);
-  assert.match(page.host.innerHTML, /My OJT Progress/);
+  assert.equal(page.calls.length, 0);
+  assert.equal(pageHost.innerHTML, '');
+  assert.match(appSource, /productionOjtPage = productionMode && \([\s\S]*?\["management","hr_admin","hr_intern"\]\.includes\(state\.role\)[\s\S]*?state\.page === "ojt"[\s\S]*?state\.role === "hr_intern" && \["ojt-info","ojt-applications","ojt-masterlist","onboarding"\]\.includes\(state\.page\)/);
+  assert.doesNotMatch(appSource, /state\.role === "intern" && state\.page === "ojt-applications"/);
+  assert.match(source, /return !!user && \['management', 'hr_admin', 'hr_intern'\]\.indexOf\(user\.role\) >= 0/);
 });
 
-test('Intern OJT query fails closed if the service returns another profile', async () => {
-  const page = createPage({ ignoreApplicationFilters: true });
+test('General Intern My OJT Progress remains on its separate self-service route', () => {
+  const page = createPage();
+  assert.match(appSource, /state\.page === "ojt" && state\.role === "intern"/);
+  assert.match(appSource, /window\.MTTimeFootprints\.mount\(timeHost, state\.page === "ojt" \? "hours" : "time"\)/);
+  assert.match(appSource, /\["ojt","My OJT Progress","⌁"\]/);
+  assert.match(appSource, /\["history","History","◷"\]/);
+  assert.match(entrySource, /mt-data-service\.js[\s\S]*ojt-information\.js[\s\S]*frontend only\/app\.js/);
+  assert.equal(page.calls.length, 0);
+});
+
+test('authorized HR OJT application creation persists and is visible after a fresh session load', async () => {
+  const rows = {
+    ojt_applications: [],
+    ojt_application_documents: [],
+    ojt_application_history: [],
+    applicants: [],
+    departments: [{ id: 'dept-1', name: 'Operations' }]
+  };
+  const page = createPage({
+    user: { id: 'hr-1', role: 'hr_admin', status: 'active', fullName: 'HR Admin' },
+    rows
+  });
   await page.settle();
-  assert.match(page.host.innerHTML, /outside the signed-in Intern profile/);
-  assert.doesNotMatch(page.host.innerHTML, /Other School|Other Course|APP-2/);
+  const submit = { disabled: false, textContent: 'Create', dataset: {} };
+  const form = { querySelector() { return submit; }, isConnected: false };
+  await page.window.__ojtTest.submitApplication(form, {
+    fullName: 'Applicant One', email: 'applicant@example.test', phone: '123',
+    school: 'School A', course: 'Course A', departmentId: 'dept-1',
+    dateApplied: '2026-12-30', targetDate: '2027-01-30', status: 'Pending',
+    requiredHours: '480', schoolRequirements: 'Endorsement'
+  });
+  assert.equal(rows.ojt_applications.length, 1);
+  assert.equal(rows.ojt_applications[0].id, 'app-created');
+  assert.equal(rows.ojt_applications[0].applicant_id, 'applicant-created');
+
+  const freshLogin = createPage({
+    user: { id: 'hr-1', role: 'hr_admin', status: 'active', fullName: 'HR Admin' },
+    rows
+  });
+  await freshLogin.settle();
+  assert.match(freshLogin.host.innerHTML, /Applicant One/);
+  assert.match(freshLogin.host.innerHTML, /School A/);
+  assert.equal(freshLogin.calls.some(call => call.table === 'ojt_applications'), true);
+});
+
+test('authorized HR application edits persist through stable application and applicant IDs', async () => {
+  const rows = {
+    ojt_applications: [{
+      id: 'application-1', applicant_id: 'applicant-1', profile_id: null, department_id: 'dept-1',
+      application_reference: 'APP-1', status: 'Active', application_date: '2026-01-01',
+      school: 'Old School', course: 'Old Course', required_hours: 480, school_requirements: 'Old requirements'
+    }],
+    applicants: [{
+      id: 'applicant-1', full_name: 'Old Name', email: 'old@example.test', phone: '111',
+      details: { address: 'Old address' }
+    }],
+    departments: [{ id: 'dept-1', name: 'Operations' }],
+    ojt_application_documents: [],
+    ojt_application_history: []
+  };
+  const user = { id: 'hr-1', role: 'management', status: 'active', fullName: 'Manager' };
+  const page = createPage({ user, rows });
+  await page.settle();
+  page.window.__ojtTest.setModalId('application-1');
+  const submit = { disabled: false, textContent: 'Save', dataset: {} };
+  const form = { querySelector() { return submit; }, isConnected: false };
+  await page.window.__ojtTest.submitForm(form, 'ojtEditForm', {
+    status: 'Active', fullName: 'Updated Name', email: 'updated@example.test', phone: '222',
+    address: 'New address', school: 'New School', course: 'New Course', department: 'dept-1',
+    requiredHours: '500', schoolRequirements: 'Updated requirements',
+    dateApplied: '2026-01-02', targetDate: '2027-02-01',
+    expectedStartDate: '2027-01-10', expectedEndDate: '2027-06-10', yearLevel: '4'
+  });
+  assert.equal(rows.ojt_applications[0].id, 'application-1');
+  assert.equal(rows.ojt_applications[0].school, 'New School');
+  assert.equal(rows.ojt_applications[0].required_hours, 500);
+  assert.equal(rows.applicants[0].id, 'applicant-1');
+  assert.equal(rows.applicants[0].full_name, 'Updated Name');
+
+  const freshLogin = createPage({ user, rows });
+  await freshLogin.settle();
+  assert.match(freshLogin.host.innerHTML, /Updated Name/);
+  assert.match(freshLogin.host.innerHTML, /New School/);
+  assert.doesNotMatch(freshLogin.host.innerHTML, /Old Name|Old School/);
 });
 
 function tableHeaders(html) {
