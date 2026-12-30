@@ -14,13 +14,14 @@ function setup(role = 'hr_admin', options = {}) {
   const calls = [];
   const user = { id: 'manager-1', role, status: options.status || 'active' };
   const window = {
-    MTAuth: { getUser: () => user },
+    MTAuth: { getUser: () => Promise.resolve(user) },
     MTDataService: {
       async select(table, query) {
         calls.push({ type: 'select', table, query });
         if (options.failSelect || options.failSelectTable === table) throw new Error('Read denied');
         let data = table === 'applicants' ? rows.slice() : ((options.tables || {})[table] || []).slice();
         if (query.range) data = data.slice(query.range.from, query.range.to + 1);
+        if (options.changeSessionOnApplicantSelect && table === 'applicants') user.id = 'manager-2';
         return { data };
       },
       async insert(table, record, query) {
@@ -29,6 +30,7 @@ function setup(role = 'hr_admin', options = {}) {
         if (options.emptyInsert) return { data: null, error: null };
         const saved = { id: 'persisted-applicant-1', ...record };
         rows.push(saved);
+        if (options.changeSessionOnInsert) user.id = 'manager-2';
         return { data: saved, error: null };
       },
       async update(table, values, query) {
@@ -37,6 +39,7 @@ function setup(role = 'hr_admin', options = {}) {
         const row = rows.find(item => String(item.id) === String(query.filters[0].value));
         if (!row) return { data: null, error: null };
         Object.assign(row, values);
+        if (options.changeSessionOnUpdate) user.id = 'manager-2';
         return { data: { id: row.id, ...row }, error: null };
       }
     }
@@ -214,7 +217,7 @@ test('applicant editing updates the stable record ID and survives fresh retrieva
 test('only active Management and HR Admin can read or create persistent applicants', async () => {
   for (const [role, status] of [
     ['management', 'active'], ['hr_admin', 'active'], ['hr_intern', 'active'],
-    ['oic', 'active'], ['hr_admin', 'suspended']
+    ['oic', 'active'], ['hr_admin', 'inactive'], ['hr_admin', 'suspended']
   ]) {
     const harness = setup(role, { status });
     const allowed = status === 'active' && ['management', 'hr_admin'].includes(role);
@@ -234,6 +237,24 @@ test('only active Management and HR Admin can read or create persistent applican
       assert.equal(harness.calls.length, 0, role);
     }
   }
+});
+
+test('applicant operations reject a changed session before and after mutations', async () => {
+  const beforeMutation = setup('management', { changeSessionOnApplicantSelect: true });
+  await assert.rejects(() => beforeMutation.api.create({
+    name: 'Jordan Lee', email: 'jordan@example.test', position: 'Analyst', department: 'Operations'
+  }), /active session changed during the applicant operation/);
+  assert.equal(beforeMutation.calls.some(call => call.type === 'insert'), false);
+
+  const afterMutation = setup('hr_admin', {
+    rows: [{ id: 'candidate-1', full_name: 'Old Name', email: 'old@example.test' }],
+    changeSessionOnUpdate: true
+  });
+  await assert.rejects(() => afterMutation.api.update('candidate-1', {
+    name: 'Updated Name', email: 'new@example.test'
+  }), /active session changed during the applicant operation/);
+  assert.equal(afterMutation.rows[0].full_name, 'Updated Name');
+  assert.equal(afterMutation.calls.filter(call => call.type === 'update').length, 1);
 });
 
 test('the production entry loads the shared applicant service and the ATS route uses it', () => {

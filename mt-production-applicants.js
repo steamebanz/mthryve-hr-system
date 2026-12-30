@@ -19,8 +19,14 @@
   };
 
   function authorizedUser() {
-    var user = window.MTAuth && typeof window.MTAuth.getUser === 'function' ? window.MTAuth.getUser() : null;
-    return user && user.status === 'active' && ['management', 'hr_admin'].indexOf(user.role) >= 0 ? user : null;
+    if (!window.MTAuth || typeof window.MTAuth.getUser !== 'function') return Promise.resolve(null);
+    return Promise.resolve().then(function () {
+      return window.MTAuth.getUser();
+    }).then(function (user) {
+      return user && user.status === 'active' && ['management', 'hr_admin'].indexOf(user.role) >= 0 ? user : null;
+    }, function () {
+      return null;
+    });
   }
 
   function service() {
@@ -65,12 +71,19 @@
   }
 
   function requireManager() {
-    if (!authorizedUser()) throw new Error('An active Management or HR Admin account is required.');
+    return authorizedUser().then(function (user) {
+      if (!user) throw new Error('An active Management or HR Admin account is required.');
+      return user;
+    });
   }
 
   function requireSameManager(userId) {
-    var user = authorizedUser();
-    if (!user || user.id !== userId) throw new Error('The active session changed during the applicant operation.');
+    return authorizedUser().then(function (user) {
+      if (!user || user.id !== userId) {
+        throw new Error('The active session changed during the applicant operation.');
+      }
+      return user;
+    });
   }
 
   function ensureUniqueEmail(email, exceptId) {
@@ -103,122 +116,129 @@
   }
 
   function load() {
-    requireManager();
-    var data = service();
-    var rows = [];
-    var page = 0;
-    function readPage() {
-      return data.select(TABLE, {
-        columns: COLUMNS,
-        order: { column: 'id', ascending: true },
-        range: { from: page * PAGE_SIZE, to: (page + 1) * PAGE_SIZE - 1 }
-      }).then(function (result) {
-        if (!result || !Array.isArray(result.data)) throw new Error('Applicant records returned an invalid response.');
-        rows = rows.concat(result.data);
-        if (result.data.length === PAGE_SIZE) {
-          page++;
-          return readPage();
-        }
-        return Promise.all([
-          data.select('ats_applications', {
-            columns: APPLICATION_COLUMNS,
-            order: [{ column: 'created_at', ascending: false }, { column: 'id' }]
-          }),
-          data.select('manpower_records', {
-            columns: REQUISITION_COLUMNS,
-            order: [{ column: 'position' }, { column: 'id' }]
-          }),
-          data.select('departments', {
-            columns: DEPARTMENT_COLUMNS,
-            order: [{ column: 'name' }, { column: 'id' }]
-          })
-        ]).then(function (related) {
-          if (!related[0] || !Array.isArray(related[0].data) ||
-              !related[1] || !Array.isArray(related[1].data) ||
-              !related[2] || !Array.isArray(related[2].data)) {
-            throw new Error('ATS applicant relationships returned an invalid response.');
+    return requireManager().then(function () {
+      var data = service();
+      var rows = [];
+      var page = 0;
+      function readPage() {
+        return data.select(TABLE, {
+          columns: COLUMNS,
+          order: { column: 'id', ascending: true },
+          range: { from: page * PAGE_SIZE, to: (page + 1) * PAGE_SIZE - 1 }
+        }).then(function (result) {
+          if (!result || !Array.isArray(result.data)) throw new Error('Applicant records returned an invalid response.');
+          rows = rows.concat(result.data);
+          if (result.data.length === PAGE_SIZE) {
+            page++;
+            return readPage();
           }
-          var latestApplications = {};
-          related[0].data.forEach(function (application) {
-            var applicantId = application && application.applicant_id != null ? String(application.applicant_id) : '';
-            if (applicantId && !latestApplications[applicantId]) latestApplications[applicantId] = application;
-          });
-          var requisitions = {};
-          related[1].data.forEach(function (requisition) {
-            if (requisition && requisition.id != null) requisitions[String(requisition.id)] = requisition;
-          });
-          var departments = {};
-          related[2].data.forEach(function (department) {
-            if (department && department.id != null) departments[String(department.id)] = department;
-          });
-          return rows.map(function (row) {
-            var application = row && row.id != null ? latestApplications[String(row.id)] : null;
-            return mapApplicant(row, application, requisitions, departments);
+          return Promise.all([
+            data.select('ats_applications', {
+              columns: APPLICATION_COLUMNS,
+              order: [{ column: 'created_at', ascending: false }, { column: 'id' }]
+            }),
+            data.select('manpower_records', {
+              columns: REQUISITION_COLUMNS,
+              order: [{ column: 'position' }, { column: 'id' }]
+            }),
+            data.select('departments', {
+              columns: DEPARTMENT_COLUMNS,
+              order: [{ column: 'name' }, { column: 'id' }]
+            })
+          ]).then(function (related) {
+            if (!related[0] || !Array.isArray(related[0].data) ||
+                !related[1] || !Array.isArray(related[1].data) ||
+                !related[2] || !Array.isArray(related[2].data)) {
+              throw new Error('ATS applicant relationships returned an invalid response.');
+            }
+            var latestApplications = {};
+            related[0].data.forEach(function (application) {
+              var applicantId = application && application.applicant_id != null ? String(application.applicant_id) : '';
+              if (applicantId && !latestApplications[applicantId]) latestApplications[applicantId] = application;
+            });
+            var requisitions = {};
+            related[1].data.forEach(function (requisition) {
+              if (requisition && requisition.id != null) requisitions[String(requisition.id)] = requisition;
+            });
+            var departments = {};
+            related[2].data.forEach(function (department) {
+              if (department && department.id != null) departments[String(department.id)] = department;
+            });
+            return rows.map(function (row) {
+              var application = row && row.id != null ? latestApplications[String(row.id)] : null;
+              return mapApplicant(row, application, requisitions, departments);
+            });
           });
         });
-      });
-    }
-    return readPage();
+      }
+      return readPage();
+    });
   }
 
   function create(values) {
-    requireManager();
-    var userId = authorizedUser().id;
-    values = values || {};
-    var fullName = String(values.name || '').trim();
-    var email = String(values.email || '').trim();
-    var phone = String(values.phone || '').trim();
-    var position = String(values.position || '').trim();
-    var department = String(values.department || '').trim();
-    if (!fullName || !position || !department ||
-        (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-      return Promise.reject(new Error('Enter an applicant name, position, department, and valid email address.'));
-    }
-    return ensureUniqueEmail(email).then(function () {
-      requireSameManager(userId);
-      return service().insert(TABLE, {
-        full_name: fullName,
-        email: email || null,
-        phone: phone || null,
-        details: { position: position, department: department }
-      }, { returning: COLUMNS, single: true });
-    }).then(function (result) {
-      if (!result || result.error || !result.data || result.data.id == null) {
-        throw new Error('The applicant could not be confirmed as saved.');
+    return requireManager().then(function (user) {
+      var userId = user.id;
+      values = values || {};
+      var fullName = String(values.name || '').trim();
+      var email = String(values.email || '').trim();
+      var phone = String(values.phone || '').trim();
+      var position = String(values.position || '').trim();
+      var department = String(values.department || '').trim();
+      if (!fullName || !position || !department ||
+          (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        throw new Error('Enter an applicant name, position, department, and valid email address.');
       }
-      requireSameManager(userId);
-      return mapApplicant(result.data);
+      return ensureUniqueEmail(email).then(function () {
+        return requireSameManager(userId);
+      }).then(function () {
+        return service().insert(TABLE, {
+          full_name: fullName,
+          email: email || null,
+          phone: phone || null,
+          details: { position: position, department: department }
+        }, { returning: COLUMNS, single: true });
+      }).then(function (result) {
+        if (!result || result.error || !result.data || result.data.id == null) {
+          throw new Error('The applicant could not be confirmed as saved.');
+        }
+        return requireSameManager(userId).then(function () {
+          return mapApplicant(result.data);
+        });
+      });
     });
   }
 
   function updateApplicant(id, values) {
-    requireManager();
-    var userId = authorizedUser().id;
-    values = values || {};
-    id = String(id || '').trim();
-    var fullName = String(values.name || '').trim();
-    var email = String(values.email || '').trim();
-    var phone = String(values.phone || '').trim();
-    if (!id || !fullName || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-      return Promise.reject(new Error('Enter an applicant name and valid email address.'));
-    }
-    return ensureUniqueEmail(email, id).then(function () {
-      requireSameManager(userId);
-      return service().update(TABLE, {
-        full_name: fullName,
-        email: email || null,
-        phone: phone || null
-      }, {
-        filters: [{ column: 'id', value: id }],
-        returning: COLUMNS,
-        single: true
-      });
-    }).then(function (result) {
-      if (!result || !result.data || String(result.data.id) !== id) {
-        throw new Error('The applicant update could not be confirmed.');
+    return requireManager().then(function (user) {
+      var userId = user.id;
+      values = values || {};
+      id = String(id || '').trim();
+      var fullName = String(values.name || '').trim();
+      var email = String(values.email || '').trim();
+      var phone = String(values.phone || '').trim();
+      if (!id || !fullName || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        throw new Error('Enter an applicant name and valid email address.');
       }
-      requireSameManager(userId);
-      return mapApplicant(result.data);
+      return ensureUniqueEmail(email, id).then(function () {
+        return requireSameManager(userId);
+      }).then(function () {
+        return service().update(TABLE, {
+          full_name: fullName,
+          email: email || null,
+          phone: phone || null
+        }, {
+          filters: [{ column: 'id', value: id }],
+          returning: COLUMNS,
+          single: true
+        });
+      }).then(function (result) {
+        if (!result || !result.data || String(result.data.id) !== id) {
+          throw new Error('The applicant update could not be confirmed.');
+        }
+        return requireSameManager(userId).then(function () {
+          return mapApplicant(result.data);
+        });
+      });
     });
   }
 
