@@ -1342,7 +1342,7 @@
     }
   }
 
-  function saveAtsMutation(functionName, args, success, detailId, submit) {
+  function saveAtsMutation(functionName, args, success, detailId, submit, confirmResult) {
     var user = productionUser();
     if (!user || liveAts.status !== 'ready' || liveAts.owner !== user.id) {
       return notify('An active Management or HR session is required.', true);
@@ -1368,7 +1368,10 @@
       if (!detailId) dialog = null;
       return loadLiveAts().then(function (loaded) {
         if (!productionUser() || productionUser().id !== user.id) return;
-        if (!loaded) return notify(success + ' However, ATS data could not be refreshed. Use Retry.', true);
+        if (!loaded) return notify('The ATS operation was accepted, but fresh retrieval could not confirm the change. Use Retry.', true);
+        if (confirmResult && !confirmResult(result.data)) {
+          return notify('The ATS operation was accepted, but fresh retrieval did not confirm the change. Refresh before retrying.', true);
+        }
         if (detailId && dialog && dialog.type === 'prod-ats-detail' && dialog.id === detailId) {
           var historyLoaded = liveAts.history.id === detailId && liveAts.history.status === 'ready';
           return notify(historyLoaded ? success : success + ' History could not be refreshed; use Retry.', !historyLoaded);
@@ -1417,7 +1420,12 @@
       if (duplicate) return notify('This applicant already has an active application for that requisition.', true);
       return saveAtsMutation('ats_create_application', {
         p_applicant_id: selectedApplicant.id, p_requisition_id: data.requisition_id, p_note: data.note || null
-      }, 'ATS application created.', '', submit);
+      }, 'ATS application created.', '', submit, function () {
+        return liveAts.applications.some(function (item) {
+          return item.applicant_id === selectedApplicant.id && item.requisition_id === selectedRequisition.id &&
+            item.stage === 'new';
+        });
+      });
     }
     if (type === 'ats-applicant-update') return saveApplicantUpdate(form, data);
     var record = liveAts.applications.find(function (item) { return item.id === id; });
@@ -1437,7 +1445,10 @@
       }
       return saveAtsMutation('ats_transition_application', {
         p_application_id: id, p_new_stage: data.stage, p_note: data.note || null
-      }, 'ATS stage updated.', id, submit);
+      }, 'ATS stage updated.', id, submit, function () {
+        var refreshed = liveAts.applications.find(function (item) { return item.id === id; });
+        return !!refreshed && refreshed.stage === data.stage;
+      });
     }
     if (type === 'ats-requisition') return saveApplicationRequisition(form, data);
     if (type === 'ats-note') {
@@ -1657,9 +1668,12 @@
         payload.status = data.status;
         payload.approval_status = data.approval_status;
         payload.updated_at = new Date().toISOString();
+        var filters = [{ column: 'id', value: existing.id }];
+        if (existing.updated_at) filters.push({ column: 'updated_at', value: existing.updated_at });
         request = window.MTDataService.update('manpower_records', payload, {
-          filters: [{ column: 'id', value: existing.id }, { column: 'updated_at', value: existing.updated_at }],
-          returning: 'id'
+          filters: filters,
+          returning: 'id,position,department_id,headcount,status,approval_status',
+          single: true
         });
       } else {
         request = window.MTDataService.insert('manpower_records', [payload], { returning: 'id' });
@@ -1672,7 +1686,12 @@
     }
     return Promise.resolve(request).then(function (result) {
       if (!productionCurrent(sequence, user.id)) return;
-      if (!result || !Array.isArray(result.data) || result.data.length !== 1 || !result.data[0].id) {
+      var saved = existing ? result && result.data :
+        result && Array.isArray(result.data) && result.data.length === 1 ? result.data[0] : null;
+      if (!saved || saved.id == null || (existing && String(saved.id) !== String(existing.id)) ||
+          (existing && (saved.position !== payload.position || saved.department_id !== payload.department_id ||
+            Number(saved.headcount) !== payload.headcount || saved.status !== payload.status ||
+            saved.approval_status !== payload.approval_status))) {
         throw new Error(existing ? 'The requisition changed or is no longer accessible. Refresh before retrying.' : 'The requisition save did not return a record. Refresh before retrying.');
       }
       productionSaving = false;
@@ -1680,8 +1699,16 @@
       dialog = null;
       return loadProduction().then(function (loaded) {
         if (!productionUser() || productionUser().id !== user.id) return;
-        notify(loaded ? (existing ? 'Requisition updated.' : 'Requisition created.') :
-          'The requisition was saved, but the latest data could not be loaded. Use Retry.', !loaded);
+        if (!loaded) return notify('The requisition was saved, but the latest data could not be loaded. Use Retry.', true);
+        if (existing) {
+          var refreshed = production.requisitions.find(function (item) { return item.id === existing.id; });
+          if (!refreshed || refreshed.position !== payload.position || refreshed.department_id !== payload.department_id ||
+              Number(refreshed.headcount) !== payload.headcount || refreshed.status !== payload.status ||
+              refreshed.approval_status !== payload.approval_status) {
+            return notify('The requisition update was saved, but fresh retrieval did not confirm all changed fields. Refresh before retrying.', true);
+          }
+        }
+        notify(existing ? 'Requisition updated.' : 'Requisition created.');
       });
     }).catch(function (error) {
       if (!productionCurrent(sequence, user.id)) return;

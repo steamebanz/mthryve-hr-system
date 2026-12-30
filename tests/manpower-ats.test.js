@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'manpower-ats.js'), 'u
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend only', 'app.js'), 'utf8');
 const entrySource = fs.readFileSync(path.join(__dirname, '..', 'frontend-only', 'index.html'), 'utf8');
 
-function harness(role = 'management', now) {
+function harness(role = 'management', now, initialRows, behavior = {}) {
   const user = { id: 'user-1', role, status: 'active' };
   const listeners = [];
   const calls = [];
@@ -16,7 +16,7 @@ function harness(role = 'management', now) {
   const profileCalls = [];
   const profileMounts = { details: { innerHTML: '' }, requirements: { innerHTML: '' } };
   const notices = {};
-  const rows = {
+  const rows = initialRows || {
     ats_applications: [],
     ats_application_history: [],
     applicants: [{ id: 'applicant-1', full_name: 'Applicant One', email: 'person@example.invalid', phone: '12345' }],
@@ -66,9 +66,9 @@ function harness(role = 'management', now) {
         return Promise.resolve({ data: 'assignment-reassigned' });
       }
       const id = name === 'ats_create_application' ? 'application-' + (++nextId) : args.p_application_id;
-      if (name === 'ats_create_application') {
+      if (name === 'ats_create_application' && behavior.persistCreatedApplication !== false) {
         rows.ats_applications.push({ id, applicant_id: args.p_applicant_id, requisition_id: args.p_requisition_id, stage: 'new', created_at: '2026-01-01' });
-      } else if (name === 'ats_transition_application') {
+      } else if (name === 'ats_transition_application' && behavior.persistTransition !== false) {
         rows.ats_applications.find(row => row.id === id).stage = args.p_new_stage;
       }
       rows.ats_application_history.push({
@@ -83,7 +83,7 @@ function harness(role = 'management', now) {
     insert() { throw new Error('Unexpected direct insert'); },
     update(table, values, options) {
       calls.push({ kind: 'update', table, values, options });
-      if (!['personnel', 'applicants', 'ats_applications'].includes(table)) throw new Error('Unexpected direct update');
+      if (!['personnel', 'applicants', 'ats_applications', 'manpower_records'].includes(table)) throw new Error('Unexpected direct update');
       if (failure === 'update:' + table) return Promise.reject(new Error(failureMessage || 'Synthetic update failure'));
       const row = rows[table].find(item => options.filters.every(filter => item[filter.column] === filter.value));
       if (!row) return Promise.resolve({ data: null });
@@ -152,7 +152,7 @@ function harness(role = 'management', now) {
   assert.ok(source.includes(marker));
   const instrumented = source.replace(marker, `  window.__test = {
     init: init, load: loadLiveAts, loadPersonnel: loadProduction, history: loadAtsHistory, submit: productionAtsSubmit,
-    personnelSubmit: productionPersonnelSubmit, render: render, input: onInput, change: onChange,
+    submitProduction: productionSubmit, personnelSubmit: productionPersonnelSubmit, render: render, input: onInput, change: onChange,
     open: openDialog, click: productionClick, status: updatePersonnelStatus, drop: onDrop,
     setSection: function (value) { activeSection = value; },
     getState: function () { return liveAts; }, getProduction: function () { return production; }
@@ -206,6 +206,10 @@ test('create, transition, note and history use RPCs and refresh without table wr
   assert.equal(h.calls.find(call => call.kind === 'rpc').args.p_applicant_id, 'applicant-1');
   assert.equal(h.api.getState().applications.length, 1);
   assert.match(h.page.innerHTML, /Applicant One/);
+  const afterApplicationReload = harness('hr_admin', undefined, h.rows);
+  assert.equal(await afterApplicationReload.api.load(), true);
+  assert.equal(afterApplicationReload.api.getState().applications[0].applicant_id, 'applicant-1');
+  assert.equal(afterApplicationReload.api.getState().applications[0].requisition_id, 'req-1');
 
   h.api.open('prod-ats-detail', 'application-1');
   assert.equal(await h.api.history('application-1'), true);
@@ -218,11 +222,38 @@ test('create, transition, note and history use RPCs and refresh without table wr
   await submit(h.api, form('ats-note', { note: '<script>unsafe</script>' }, 'application-1'));
   assert.match(h.page.innerHTML, /&lt;script&gt;unsafe&lt;\/script&gt;/);
   assert.doesNotMatch(h.page.innerHTML, /<script>unsafe<\/script>/);
+  const afterStageReload = harness('hr_admin', undefined, h.rows);
+  assert.equal(await afterStageReload.api.load(), true);
+  assert.equal(afterStageReload.api.getState().applications[0].stage, 'offer');
   const operations = h.calls.filter(call => call.kind === 'rpc');
   assert.deepEqual(operations.map(call => call.name), ['ats_create_application', 'ats_transition_application', 'ats_add_note']);
   assert.equal(operations[1].args.p_new_stage, 'offer');
   assert.equal(operations[2].args.p_application_id, 'application-1');
   assert.ok(h.calls.filter(call => call.table === 'ats_application_history').length >= 3);
+});
+
+test('ATS create and stage changes are not reported as successful without fresh persistence confirmation', async () => {
+  const createHarness = harness('hr_admin', undefined, undefined, { persistCreatedApplication: false });
+  await createHarness.api.load();
+  await submit(createHarness.api, form('ats-create', {
+    applicant_name: 'Applicant One · person@example.invalid', requisition_id: 'req-1'
+  }));
+  assert.equal(createHarness.rows.ats_applications.length, 0);
+  assert.match(createHarness.notices.manpowerAtsNotice.textContent, /fresh retrieval did not confirm the change/);
+  assert.doesNotMatch(createHarness.notices.manpowerAtsNotice.textContent, /ATS application created/);
+
+  const stageHarness = harness('hr_admin', undefined, undefined, { persistTransition: false });
+  stageHarness.rows.ats_applications.push({
+    id: 'application-1', applicant_id: 'applicant-1', requisition_id: 'req-1',
+    stage: 'new', created_at: '2026-01-01'
+  });
+  await stageHarness.api.load();
+  stageHarness.api.open('prod-ats-detail', 'application-1');
+  await stageHarness.api.history('application-1');
+  await submit(stageHarness.api, form('ats-transition', { stage: 'interview' }, 'application-1'));
+  assert.equal(stageHarness.rows.ats_applications[0].stage, 'new');
+  assert.match(stageHarness.notices.manpowerAtsNotice.textContent, /fresh retrieval did not confirm the change/);
+  assert.doesNotMatch(stageHarness.notices.manpowerAtsNotice.textContent, /ATS stage updated/);
 });
 
 test('production ATS can edit applicant details and persist a stable requisition relationship', async () => {
@@ -253,6 +284,84 @@ test('production ATS can edit applicant details and persist a stable requisition
   assert.equal(h.api.getState().applications[0].id, 'application-1');
   assert.equal(h.api.getState().applications[0].requisition_id, 'req-2');
   assert.ok(h.calls.some(call => call.kind === 'update' && call.table === 'ats_applications'));
+  const afterApplicantEditReload = harness('management', undefined, h.rows);
+  assert.equal(await afterApplicantEditReload.api.load(), true);
+  assert.equal(afterApplicantEditReload.api.getState().applicants[0].full_name, 'Applicant Updated');
+  assert.equal(afterApplicantEditReload.api.getState().applicants[0].email, 'updated@example.invalid');
+  assert.equal(afterApplicantEditReload.api.getState().applicants[0].phone, '67890');
+  assert.equal(afterApplicantEditReload.api.getState().applications[0].requisition_id, 'req-2');
+});
+
+test('HR Intern cannot edit applicant contact details', async () => {
+  const h = harness('hr_intern');
+  h.rows.ats_applications.push({
+    id: 'application-1', applicant_id: 'applicant-1', requisition_id: 'req-1',
+    stage: 'interview', created_at: '2026-01-01'
+  });
+  await h.api.load();
+  await h.api.history('application-1');
+  await submit(h.api, form('ats-applicant-update', {
+    full_name: 'Unauthorized Update', email: 'changed@example.invalid', phone: '67890'
+  }, 'applicant-1'));
+  assert.equal(h.rows.applicants[0].full_name, 'Applicant One');
+  assert.equal(h.calls.some(call => call.kind === 'update' && call.table === 'applicants'), false);
+});
+
+test('production requisition edits persist all supported fields with or without an updated timestamp', async () => {
+  const h = harness('hr_admin');
+  const requisition = h.rows.manpower_records[0];
+  requisition.created_at = '2026-01-02T00:00:00.000Z';
+  requisition.updated_at = null;
+  h.rows.departments.push({ id: 'dept-2', name: 'Product', active: true });
+  await h.api.loadPersonnel();
+  h.api.setSection('requisitions');
+  h.api.render();
+
+  const submit = {
+    disabled: false,
+    isConnected: true
+  };
+  const formTarget = {
+    dataset: { id: requisition.id },
+    fields: {
+      position: 'Senior Developer',
+      department_id: 'dept-2',
+      headcount: '3',
+      status: 'filled',
+      approval_status: 'approved'
+    },
+    querySelector() { return submit; }
+  };
+  const event = {
+    preventDefault() {},
+    target: {
+      closest(selector) {
+        return selector === 'form[data-prod-form="requisition"]' ? formTarget : null;
+      }
+    }
+  };
+  await h.api.submitProduction(event);
+
+  const update = h.calls.find(call => call.kind === 'update' && call.table === 'manpower_records');
+  assert.ok(update);
+  assert.deepEqual(JSON.parse(JSON.stringify(update.options.filters)), [{ column: 'id', value: 'req-1' }]);
+  assert.equal(update.values.position, 'Senior Developer');
+  assert.equal(update.values.department_id, 'dept-2');
+  assert.equal(update.values.headcount, 3);
+  assert.equal(update.values.status, 'filled');
+  assert.equal(update.values.approval_status, 'approved');
+  assert.ok(!isNaN(Date.parse(update.values.updated_at)));
+  assert.equal(h.rows.manpower_records[0].created_at, '2026-01-02T00:00:00.000Z');
+  assert.equal(h.rows.manpower_records[0].headcount, 3);
+  assert.match(h.notices.manpowerAtsNotice.textContent, /Requisition updated/);
+
+  const afterReload = harness('management', undefined, h.rows);
+  assert.equal(await afterReload.api.loadPersonnel(), true);
+  assert.equal(afterReload.api.getProduction().requisitions[0].position, 'Senior Developer');
+  assert.equal(afterReload.api.getProduction().requisitions[0].department_id, 'dept-2');
+  assert.equal(afterReload.api.getProduction().requisitions[0].headcount, 3);
+  assert.equal(afterReload.api.getProduction().requisitions[0].status, 'filled');
+  assert.equal(afterReload.api.getProduction().requisitions[0].approval_status, 'approved');
 });
 
 test('ATS assignment rejects duplicate active applications and capacity overflow', async () => {
