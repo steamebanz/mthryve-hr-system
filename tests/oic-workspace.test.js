@@ -10,6 +10,8 @@ const authSource = read('mt-auth.js');
 const accessSource = read('mt-access-control.js');
 const componentSource = read('mt-oic-assigned-personnel.js');
 const dataServiceSource = read('mt-data-service.js');
+const frontendSource = read('frontend only/app.js');
+const productionIndex = read('frontend-only/index.html');
 
 function policy() {
   const window = {};
@@ -114,6 +116,22 @@ test('Assigned Personnel renders an empty state and does not render stale cross-
   await pending;
   assert.deepEqual(held.calls.map(call => call.table), ['oic_personnel_assignments']);
   assert.doesNotMatch(held.host.innerHTML, /Assigned Intern|Assigned Contractor/);
+});
+
+test('production Assigned Personnel mounts the authoritative helper used by OIC OJT views', async () => {
+  const page = assignedPage();
+  const target = { innerHTML: '' };
+  assert.equal(page.api.mount(target), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(target.innerHTML, /Assigned Intern/);
+  assert.match(target.innerHTML, /Assigned Contractor/);
+  const assignmentQuery = page.calls.find(call => call.table === 'oic_personnel_assignments').query;
+  assert.equal(assignmentQuery.filters[0].column, 'oic_profile_id');
+  assert.equal(assignmentQuery.filters[0].value, page.user.id);
+  assert.match(frontendSource, /productionOicAssignedPage = productionMode && state\.page === "assignedpersonnel" && state\.role === "oic"/);
+  assert.match(frontendSource, /window\.MTOICAssignedPersonnel\.mount\(assignedHost\)/);
+  assert.ok(productionIndex.indexOf('../mt-data-service.js') < productionIndex.indexOf('../mt-oic-assigned-personnel.js'));
+  assert.ok(productionIndex.indexOf('../mt-oic-assigned-personnel.js') < productionIndex.indexOf('../frontend only/app.js'));
 });
 
 test('OIC module restrictions preserve other role workspaces', () => {

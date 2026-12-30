@@ -3200,6 +3200,7 @@
       onboarding:hrInternOnboarding
     };
     const renderer = renderers[state.page] || dashboard;
+    const productionOicAssignedPage = productionMode && state.page === "assignedpersonnel" && state.role === "oic";
     const productionOicOjtPage = productionMode && state.page === "ojt" && state.role === "oic";
     const productionTimePage = productionMode &&
       (state.page === "time" || state.page === "attendance" ||
@@ -3209,6 +3210,19 @@
     }
     if (productionMode && window.MTOICOjtInformation && typeof window.MTOICOjtInformation.unmount === "function" && !productionOicOjtPage) {
       window.MTOICOjtInformation.unmount();
+    }
+    if (productionMode && window.MTOICAssignedPersonnel && typeof window.MTOICAssignedPersonnel.unmount === "function" && !productionOicAssignedPage) {
+      window.MTOICAssignedPersonnel.unmount();
+    }
+    if (productionOicAssignedPage) {
+      $("page-root").innerHTML = '<div id="production-oic-assigned-personnel"></div>';
+      const assignedHost = $("production-oic-assigned-personnel");
+      if (window.MTOICAssignedPersonnel && typeof window.MTOICAssignedPersonnel.mount === "function" &&
+          window.MTOICAssignedPersonnel.mount(assignedHost)) {
+        return;
+      }
+      assignedHost.innerHTML = '<div class="card card-pad"><p class="danger-text" role="alert">Assigned Personnel is unavailable. Refresh the application or contact an administrator.</p></div>';
+      return;
     }
     if (productionOicOjtPage) {
       $("page-root").innerHTML = '<div id="production-oic-ojt-information"></div>';

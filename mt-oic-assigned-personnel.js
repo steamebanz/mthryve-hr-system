@@ -4,6 +4,7 @@
   var ROLE = 'oic';
   var ELIGIBLE_ROLES = ['intern', 'independent_contractor'];
   var sequence = 0;
+  var productionHost = null;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
@@ -12,7 +13,7 @@
   }
 
   function host() {
-    return document.getElementById('tab-assignedpersonnel-content');
+    return productionHost || document.getElementById('tab-assignedpersonnel-content');
   }
 
   function activeUser() {
@@ -129,5 +130,24 @@
     }
   }
 
-  window.MTOICAssignedPersonnel = Object.freeze({ render: render, load: load });
+  function mount(target) {
+    if (!target) return false;
+    productionHost = target;
+    render();
+    return true;
+  }
+
+  function unmount(target) {
+    if (!target || target === productionHost) {
+      productionHost = null;
+      sequence++;
+    }
+  }
+
+  window.MTOICAssignedPersonnel = Object.freeze({
+    render: render,
+    load: load,
+    mount: mount,
+    unmount: unmount
+  });
 })(window, document);
